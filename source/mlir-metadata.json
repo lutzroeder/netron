@@ -1901,13 +1901,14 @@
   {
     "name": "amdg.buffer_atomic_cas",
     "summary": "Atomic CAS op which does compare-exchange to a scalar base pointer and a tensor offset",
-    "description": "AMD Buffer Atomic CAS operation. Buffer atomics are similar to normal atomics, but access global memory via a\n        scalar base pointer and a tensor of offsets instead of a tensor of pointers.\n        Similar to TT_AtomicCASOp: Buffer atomic CAS op loads data at $ptr, and stores $val to $ptr atomically if value at $ptr equals $cmp, with\n        the specified memory semantics and scope. Atomic CAS ops return the pre-op value if used, otherwise the value is implicitly dropped.\n        Stride is the distance between the beginning of contiguous memory chunks. When performing a CAS, the `stride` is\n        the address difference between the first elements of each row in bytes. Compiler tries to obtain the `stride`\n        when it converts to the buffer ops because it is important for optimizing the cache memory access.",
+    "description": "AMD Buffer Atomic CAS operation. Buffer atomics are similar to normal atomics, but access global memory via a\n        scalar base pointer or buffer descriptor and a tensor of offsets instead of a tensor of pointers.\n        Addressing and descriptor bounds follow BufferOpInterface; soffset counts elements.\n        Similar to TT_AtomicCASOp: Buffer atomic CAS op loads data at $ptr, and stores $val to $ptr atomically if value at $ptr equals $cmp, with\n        the specified memory semantics and scope. Atomic CAS ops return the pre-op value if used, otherwise the value is implicitly dropped.\n        Stride is the distance between the beginning of contiguous memory chunks. When performing a CAS, the `stride` is\n        the address difference between the first elements of each row in bytes. Compiler tries to obtain the `stride`\n        when it converts to the buffer ops because it is important for optimizing the cache memory access.",
     "operands": [
-      { "name": "ptr", "type": "TT_Ptr" },
+      { "name": "ptr", "type": "TTAMDG_BufferBase" },
       { "name": "offsets", "type": "I32Tensor" },
       { "name": "cmp", "type": "TT_Tensor" },
       { "name": "val", "type": "TT_Tensor" },
-      { "name": "stride", "type": "Optional<I32>" }
+      { "name": "stride", "type": "Optional<I32>" },
+      { "name": "soffset", "type": "Optional<TTAMDG_ScalarOffset>" }
     ],
     "results": [
       { "name": "result", "type": "TT_Tensor" }
@@ -1917,6 +1918,7 @@
       { "name": "scope", "type": "TT_MemSyncScopeAttr{gpu|cta|sys}" }
     ],
     "traits": [
+      { "type": "AttrSizedOperandSegments" },
       { "type": "TypesMatchWith<'result', 'val', '$_self'>" },
       { "type": "TypesMatchWith<'result', 'cmp', '$_self'>" },
       { "type": "TypesMatchWith<'result', 'ptr', '$_self'>" },
@@ -1924,7 +1926,7 @@
       { "type": "TypesMatchWith<'val', 'offsets', 'getI32SameShape($_self)'>" },
       { "type": "TypesMatchWith<'val', 'cmp', '$_self'>" }
     ],
-    "assemblyFormat": "$sem `,` $scope `,` $cmp `,` $val `,` $ptr `[` $offsets `]`\n        (`stride` `=` $stride^)?\n        attr-dict `:` qualified(type($ptr)) `->` type($result)"
+    "assemblyFormat": "$sem `,` $scope `,` $cmp `,` $val `,` $ptr `[` $offsets `]`\n        (`stride` `=` $stride^)? (`soffset` `=` $soffset^ `:` type($soffset))?\n        attr-dict `:` qualified(type($ptr)) `->` type($result)"
   },
   {
     "name": "amdg.buffer_atomic_load",
@@ -1954,13 +1956,14 @@
   {
     "name": "amdg.buffer_atomic_rmw",
     "summary": "Atomic RMW op which reads, modifies, and writes to a scalar base pointer and a tensor offset",
-    "description": "AMD Buffer atomic RMW operation. Buffer atomics are similar to normal atomics, but access global memory via a\n        scalar base pointer and a tensor of offsets instead of a tensor of pointers.\n        Similar to other buffer ops, the `mask` is a boolean vector that determines if a given element should be processed with\n        the atomic RMW op. Elements with `mask[i] == 0` are dropped (i.e., the atomic is not executed).\n        Similar to TT_AtomicRMWOp: Buffer atomic RMW ops load data at $ptr, do $rmw_op with $val, and store result to $ptr with\n        the specified memory semantics and scope. Atomic RMW ops return the pre-op value if used, otherwise the value is implicitly dropped.\n        Stride is the distance between the beginning of contiguous memory chunks. When performing a RMW, the `stride` is\n        the address difference between the first elements of each row in bytes. Compiler tries to obtain the `stride`\n        when it converts to the buffer ops because it is important for optimizing the cache memory access.",
+    "description": "AMD Buffer atomic RMW operation. Buffer atomics are similar to normal atomics, but access global memory via a\n        scalar base pointer or buffer descriptor and a tensor of offsets instead of a tensor of pointers.\n        Addressing and descriptor bounds follow BufferOpInterface; soffset counts elements.\n        Similar to other buffer ops, the `mask` is a boolean vector that determines if a given element should be processed with\n        the atomic RMW op. Elements with `mask[i] == 0` are dropped (i.e., the atomic is not executed).\n        Similar to TT_AtomicRMWOp: Buffer atomic RMW ops load data at $ptr, do $rmw_op with $val, and store result to $ptr with\n        the specified memory semantics and scope. Atomic RMW ops return the pre-op value if used, otherwise the value is implicitly dropped.\n        Stride is the distance between the beginning of contiguous memory chunks. When performing a RMW, the `stride` is\n        the address difference between the first elements of each row in bytes. Compiler tries to obtain the `stride`\n        when it converts to the buffer ops because it is important for optimizing the cache memory access.",
     "operands": [
-      { "name": "ptr", "type": "TT_Ptr" },
+      { "name": "ptr", "type": "TTAMDG_BufferBase" },
       { "name": "offsets", "type": "I32Tensor" },
       { "name": "value", "type": "TT_Tensor" },
       { "name": "stride", "type": "Optional<I32>" },
-      { "name": "mask", "type": "Optional<TT_BoolTensor>" }
+      { "name": "mask", "type": "Optional<TT_BoolTensor>" },
+      { "name": "soffset", "type": "Optional<TTAMDG_ScalarOffset>" }
     ],
     "results": [
       { "name": "result", "type": "TT_Tensor" }
@@ -1980,7 +1983,7 @@
       { "type": "TypesMatchWith<'value', 'offsets', 'getI32SameShape($_self)'>" },
       { "type": "TypesMatchWith<'value', 'mask', 'getI1SameShape($_self)'>" }
     ],
-    "assemblyFormat": "$atomic_rmw_op `,` $sem `,` $scope `,` $value `,` $ptr `[` $offsets `]` (`,` $mask^)?\n        (`stride` `=` $stride^)?\n        attr-dict `:` qualified(type($ptr)) `->` type($result)"
+    "assemblyFormat": "$atomic_rmw_op `,` $sem `,` $scope `,` $value `,` $ptr `[` $offsets `]` (`,` $mask^)?\n        (`stride` `=` $stride^)? (`soffset` `=` $soffset^ `:` type($soffset))?\n        attr-dict `:` qualified(type($ptr)) `->` type($result)"
   },
   {
     "name": "amdg.buffer_atomic_store",
@@ -2260,7 +2263,7 @@
   {
     "name": "amdg.scaled_downcast_fp4",
     "summary": "Scale and downcast floating-point values to packed FP4",
-    "description": "Divide FP16, BF16, or FP32 values by an E8M0 scale and convert them to\n    packed e2m1 values. The result packs two consecutive fp4 values per i8\n    along `axis`: the element at even position provides the low nibble and the\n    following element the high nibble, so the result extent along `axis` is\n    half the input extent (the inverse of `scaled_upcast_fp4`).\n\n    The `axis` attribute identifies the dimension along which the fp4 elements\n    are packed and along which scales are shared. The scale must be compact\n    along `axis`: one raw E8M0 i8 payload covers multiple consecutive packed\n    bytes along that axis (unlike :func:`scaled_upcast_fp4`, expanded scales\n    with one scale per output element are not supported). Each scale block along\n    `axis` must cover a multiple of 8 fp4 values.\n\n    This will be hardware accelerated on architectures supporting\n    `v_cvt_scalef32_pk_*` instructions (e.g. CDNA4 and CDNA5).",
+    "description": "Divide FP16, BF16, or FP32 values by an E8M0 scale and convert them to\n    packed e2m1 values. The result packs two consecutive fp4 values per i8\n    along `axis`: the element at even position provides the low nibble and the\n    following element the high nibble, so the result extent along `axis` is\n    half the input extent (the inverse of `scaled_upcast_fp4`).\n\n    The `axis` attribute identifies the dimension along which the fp4 elements\n    are packed and along which scales are shared. Each raw E8M0 i8 scale covers\n    a block of consecutive fp4 values along `axis`, so both values of a packed\n    byte always share one scale (unlike :func:`scaled_upcast_fp4`, which also\n    accepts one scale per fp4 value). Each block must cover a multiple of 8 fp4\n    values (4 packed bytes) on CDNA5, or 2 fp4 values (1 packed byte) on CDNA4.\n\n    This will be hardware accelerated on architectures supporting\n    `v_cvt_scalef32_pk_*` instructions (e.g. CDNA4 and CDNA5).",
     "operands": [
       { "name": "input", "type": "RankedTensorOf<[F16, BF16, F32]>" },
       { "name": "scale", "type": "RankedTensorOf<[I8, F8E8M0FNU]>" }
@@ -2276,7 +2279,7 @@
   {
     "name": "amdg.scaled_downcast_fp8",
     "summary": "Scale and downcast floating-point values to fp8",
-    "description": "Divide FP16, BF16, or FP32 values by an E8M0 scale and convert them to\n    fp8 (e4m3) or bf8 (e5m2) values. This is the elementwise inverse of\n    `scaled_upcast_fp8`: input and result share the same shape and encoding,\n    and each fp8 result occupies its own byte (no packing).\n\n    The `axis` attribute identifies the dimension along which scales are\n    shared. The scale must be compact along `axis`: one raw E8M0 i8 payload\n    covers multiple consecutive output elements along that axis (unlike\n    :func:`scaled_upcast_fp8`, expanded scales with one scale per output element\n    are not supported). Each scale block along `axis` must cover a multiple of 8\n    output elements.\n\n    This will be hardware accelerated on architectures supporting\n    `v_cvt_scalef32_pk_{fp8,bf8}_*` instructions (e.g. CDNA4 and CDNA5).",
+    "description": "Divide FP16, BF16, or FP32 values by an E8M0 scale and convert them to\n    fp8 (e4m3) or bf8 (e5m2) values. This is the elementwise inverse of\n    `scaled_upcast_fp8`: input and result share the same shape and encoding,\n    and each fp8 result occupies its own byte (no packing).\n\n    The `axis` attribute identifies the dimension along which scales are\n    shared. The scale must be compact along `axis`: one raw E8M0 i8 payload\n    covers multiple consecutive output elements along that axis (unlike\n    :func:`scaled_upcast_fp8`, expanded scales with one scale per output element\n    are not supported). Each scale block along `axis` must cover a multiple of 8\n    output elements on CDNA5, or 2 on CDNA4.\n\n    This will be hardware accelerated on architectures supporting\n    `v_cvt_scalef32_pk_{fp8,bf8}_*` instructions (e.g. CDNA4 and CDNA5).",
     "operands": [
       { "name": "input", "type": "RankedTensorOf<[F16, BF16, F32]>" },
       { "name": "scale", "type": "RankedTensorOf<[I8, F8E8M0FNU]>" }
@@ -22976,7 +22979,7 @@
   {
     "name": "llvm.call",
     "summary": "Call to an LLVM function.",
-    "description": "In LLVM IR, functions may return either 0 or 1 value. LLVM IR dialect\n    implements this behavior by providing a variadic `call` operation for 0- and\n    1-result functions. Even though MLIR supports multi-result functions, LLVM\n    IR dialect disallows them.\n\n    The `call` instruction supports both direct and indirect calls. Direct calls\n    start with a function name (`@`-prefixed) and indirect calls start with an\n    SSA value (`%`-prefixed). The direct callee, if present, is stored as a\n    function attribute `callee`. For indirect calls, the callee is of `!llvm.ptr` type\n    and is stored as the first value in `callee_operands`. If and only if the\n    callee is a variadic function, the `var_callee_type` attribute must carry\n    the variadic LLVM function type. The trailing type list contains the\n    optional indirect callee type and the MLIR function type, which differs from\n    the LLVM function type that uses an explicit void type to model functions\n    that do not return a value.\n\n    If this operatin has the `no_inline` attribute, then this specific function call\n    will never be inlined. The opposite behavior will occur if the call has `always_inline`\n    attribute. The `inline_hint` attribute indicates that it is desirable to inline\n    this function call.\n\n    Examples:\n\n    ```mlir\n    // Direct call without arguments and with one result.\n    %0 = llvm.call @foo() : () -> (f32)\n\n    // Direct call with arguments and without a result.\n    llvm.call @bar(%0) : (f32) -> ()\n\n    // Indirect call with an argument and without a result.\n    %1 = llvm.mlir.addressof @foo : !llvm.ptr\n    llvm.call %1(%0) : !llvm.ptr, (f32) -> ()\n\n    // Direct variadic call.\n    llvm.call @printf(%0, %1) vararg(!llvm.func<i32 (ptr, ...)>) : (!llvm.ptr, i32) -> i32\n\n    // Indirect variadic call\n    llvm.call %1(%0) vararg(!llvm.func<void (...)>) : !llvm.ptr, (i32) -> ()\n    ```",
+    "description": "In LLVM IR, functions may return either 0 or 1 value. LLVM IR dialect\n    implements this behavior by providing a variadic `call` operation for 0- and\n    1-result functions. Even though MLIR supports multi-result functions, LLVM\n    IR dialect disallows them.\n\n    The `call` instruction supports both direct and indirect calls. Direct calls\n    start with a function name (`@`-prefixed) and indirect calls start with an\n    SSA value (`%`-prefixed). The direct callee, if present, is stored as a\n    function attribute `callee`. For indirect calls, the callee is of `!llvm.ptr` type\n    and is stored as the first value in `callee_operands`. If and only if the\n    callee is a variadic function, the `var_callee_type` attribute must carry\n    the variadic LLVM function type. The trailing type list contains the\n    optional indirect callee type and the MLIR function type, which differs from\n    the LLVM function type that uses an explicit void type to model functions\n    that do not return a value.\n\n    If this operatin has the `no_inline` attribute, then this specific function call\n    will never be inlined. The opposite behavior will occur if the call has `always_inline`\n    attribute. The `inline_hint` attribute indicates that it is desirable to inline\n    this function call.\n\n    The `strictfp` attribute marks a call that must not assume the default\n    floating-point environment. In a function that uses constrained\n    floating-point intrinsics, LLVM requires every call to have it, either at\n    the call site or on the callee.\n\n    Examples:\n\n    ```mlir\n    // Direct call without arguments and with one result.\n    %0 = llvm.call @foo() : () -> (f32)\n\n    // Direct call with arguments and without a result.\n    llvm.call @bar(%0) : (f32) -> ()\n\n    // Indirect call with an argument and without a result.\n    %1 = llvm.mlir.addressof @foo : !llvm.ptr\n    llvm.call %1(%0) : !llvm.ptr, (f32) -> ()\n\n    // Direct variadic call.\n    llvm.call @printf(%0, %1) vararg(!llvm.func<i32 (ptr, ...)>) : (!llvm.ptr, i32) -> i32\n\n    // Indirect variadic call\n    llvm.call %1(%0) vararg(!llvm.func<void (...)>) : !llvm.ptr, (i32) -> ()\n    ```",
     "operands": [
       { "name": "callee_operands", "type": "Variadic<LLVM_Type>" },
       { "name": "op_bundle_operands", "type": "VariadicOfVariadic<LLVM_Type, op_bundle_sizes>" }
@@ -23020,6 +23023,7 @@
       { "name": "no_inline", "type": "UnitAttr" },
       { "name": "always_inline", "type": "UnitAttr" },
       { "name": "inline_hint", "type": "UnitAttr" },
+      { "name": "strictfp", "type": "UnitAttr" },
       { "name": "access_groups", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AccessGroupAttr>>" },
       { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
       { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
@@ -23033,7 +23037,7 @@
   {
     "name": "llvm.call_intrinsic",
     "summary": "Call to an LLVM intrinsic function.",
-    "description": "Call the specified llvm intrinsic. If the intrinsic is overloaded, use\n    the MLIR function type of this op to determine which intrinsic to call.",
+    "description": "Call the specified llvm intrinsic. If the intrinsic is overloaded, use\n    the MLIR function type of this op to determine which intrinsic to call.\n    The `strictfp` attribute becomes the call-site attribute of the same name.",
     "operands": [
       { "name": "args", "type": "Variadic<LLVM_Type>" },
       { "name": "op_bundle_operands", "type": "VariadicOfVariadic<LLVM_Type, op_bundle_sizes>" }
@@ -23047,7 +23051,8 @@
       { "name": "op_bundle_sizes", "type": "DenseI32ArrayAttr" },
       { "name": "op_bundle_tags", "type": "OptionalAttr<ArrayAttr>" },
       { "name": "arg_attrs", "type": "OptionalAttr<TypedArrayAttrBase<DictionaryAttr>>" },
-      { "name": "res_attrs", "type": "OptionalAttr<TypedArrayAttrBase<DictionaryAttr>>" }
+      { "name": "res_attrs", "type": "OptionalAttr<TypedArrayAttrBase<DictionaryAttr>>" },
+      { "name": "strictfp", "type": "UnitAttr" }
     ],
     "traits": [
       { "type": "AttrSizedOperandSegments" }
@@ -23358,7 +23363,7 @@
   {
     "name": "llvm.func",
     "summary": "LLVM dialect function.",
-    "description": "MLIR functions are defined by an operation that is not built into the IR\n    itself. The LLVM dialect provides an `llvm.func` operation to define\n    functions compatible with LLVM IR. These functions have LLVM dialect\n    function type but use MLIR syntax to express it. They are required to have\n    exactly one result type. LLVM function operation is intended to capture\n    additional properties of LLVM functions, such as linkage and calling\n    convention, that may be modeled differently by the built-in MLIR function.\n\n    ```mlir\n    // The type of @bar is !llvm<\"i64 (i64)\">\n    llvm.func @bar(%arg0: i64) -> i64 {\n      llvm.return %arg0 : i64\n    }\n\n    // Type type of @foo is !llvm<\"void (i64)\">\n    // !llvm.void type is omitted\n    llvm.func @foo(%arg0: i64) {\n      llvm.return\n    }\n\n    // A function with `internal` linkage.\n    llvm.func internal @internal_func() {\n      llvm.return\n    }\n    ```\n\n    The `function_entry_count` attribute models function-level `!prof`\n    entry-count metadata. It stores the entry count and any trailing import\n    GUID operands in a single `#llvm.function_entry_count` attribute.",
+    "description": "MLIR functions are defined by an operation that is not built into the IR\n    itself. The LLVM dialect provides an `llvm.func` operation to define\n    functions compatible with LLVM IR. These functions have LLVM dialect\n    function type but use MLIR syntax to express it. They are required to have\n    exactly one result type. LLVM function operation is intended to capture\n    additional properties of LLVM functions, such as linkage and calling\n    convention, that may be modeled differently by the built-in MLIR function.\n\n    ```mlir\n    // The type of @bar is !llvm<\"i64 (i64)\">\n    llvm.func @bar(%arg0: i64) -> i64 {\n      llvm.return %arg0 : i64\n    }\n\n    // Type type of @foo is !llvm<\"void (i64)\">\n    // !llvm.void type is omitted\n    llvm.func @foo(%arg0: i64) {\n      llvm.return\n    }\n\n    // A function with `internal` linkage.\n    llvm.func internal @internal_func() {\n      llvm.return\n    }\n    ```\n\n    The `function_entry_count` attribute models function-level `!prof`\n    entry-count metadata. It stores the entry count and any trailing import\n    GUID operands in a single `#llvm.function_entry_count` attribute.\n\n    The `strictfp` attribute marks a function that must not assume the default\n    floating-point environment, for example because it uses constrained\n    floating-point intrinsics. The inliner does not inline such a function.",
     "attributes": [
       { "name": "sym_name", "type": "StrAttr" },
       { "name": "sym_visibility", "type": "OptionalAttr<StrAttr>" },
@@ -23412,6 +23417,7 @@
       { "name": "noduplicate", "type": "UnitAttr" },
       { "name": "no_caller_saved_registers", "type": "UnitAttr" },
       { "name": "nocallback", "type": "UnitAttr" },
+      { "name": "strictfp", "type": "UnitAttr" },
       { "name": "modular_format", "type": "OptionalAttr<StrAttr>" },
       { "name": "nobuiltins", "type": "OptionalAttr<ArrayAttr>" },
       { "name": "allocsize", "type": "OptionalAttr<DenseI32ArrayAttr>" },
@@ -23491,7 +23497,7 @@
   },
   {
     "name": "llvm.inline_asm",
-    "description": "The InlineAsmOp mirrors the underlying LLVM semantics with a notable\n    exception: the embedded `asm_string` is not allowed to define or reference\n    any symbol or any global variable: only the operands of the op may be read,\n    written, or referenced.\n    Attempting to define or reference any symbol or any global behavior is\n    considered undefined behavior at this time.\n    If `tail_call_kind` is used, the operation behaves like the specified\n    tail call kind. The `musttail` kind it's not available for this operation,\n    since it isn't supported by LLVM's inline asm.",
+    "description": "The InlineAsmOp mirrors the underlying LLVM semantics with a notable\n    exception: the embedded `asm_string` is not allowed to define or reference\n    any symbol or any global variable: only the operands of the op may be read,\n    written, or referenced.\n    Attempting to define or reference any symbol or any global behavior is\n    considered undefined behavior at this time.\n    If `tail_call_kind` is used, the operation behaves like the specified\n    tail call kind. The `musttail` kind it's not available for this operation,\n    since it isn't supported by LLVM's inline asm.\n    The `convergent` and `strictfp` attributes become the call-site attributes\n    of the same name.",
     "operands": [
       { "name": "operands", "type": "Variadic<LLVM_Type>" }
     ],
@@ -23506,9 +23512,10 @@
       { "name": "tail_call_kind", "type": "DefaultValuedAttr<TailCallKind, TailCallKind::None>" },
       { "name": "convergent", "type": "UnitAttr" },
       { "name": "asm_dialect", "type": "OptionalAttr<DefaultValuedAttr<AsmATTOrIntel{att|intel}, AsmDialect::AD_ATT>>" },
-      { "name": "operand_attrs", "type": "OptionalAttr<ArrayAttr>" }
+      { "name": "operand_attrs", "type": "OptionalAttr<ArrayAttr>" },
+      { "name": "strictfp", "type": "UnitAttr" }
     ],
-    "assemblyFormat": "(`has_side_effects` $has_side_effects^)?\n    (`is_align_stack` $is_align_stack^)?\n    (`tail_call_kind` `=` $tail_call_kind^)?\n    (`convergent` $convergent^)?\n    (`asm_dialect` `=` $asm_dialect^)?\n    (`operand_attrs` `=` $operand_attrs^)?\n    attr-dict\n    $asm_string `,` $constraints\n    operands `:` functional-type(operands, results)"
+    "assemblyFormat": "(`has_side_effects` $has_side_effects^)?\n    (`is_align_stack` $is_align_stack^)?\n    (`tail_call_kind` `=` $tail_call_kind^)?\n    (`convergent` $convergent^)?\n    (`strictfp` $strictfp^)?\n    (`asm_dialect` `=` $asm_dialect^)?\n    (`operand_attrs` `=` $operand_attrs^)?\n    attr-dict\n    $asm_string `,` $constraints\n    operands `:` functional-type(operands, results)"
   },
   {
     "name": "llvm.insertelement",
@@ -27206,6 +27213,7 @@
       { "name": "CConv", "type": "DefaultValuedAttr<CConv, CConv::C>" },
       { "name": "default_func_attrs", "type": "OptionalAttr<DictionaryAttr>" },
       { "name": "uniform_work_group_size", "type": "UnitAttr" },
+      { "name": "strictfp", "type": "UnitAttr" },
       { "name": "op_bundle_sizes", "type": "DenseI32ArrayAttr" },
       { "name": "op_bundle_tags", "type": "OptionalAttr<ArrayAttr>" }
     ],
