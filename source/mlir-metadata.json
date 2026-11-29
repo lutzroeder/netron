@@ -52846,6 +52846,22 @@
     "hasCustomAssemblyFormat": true
   },
   {
+    "name": "spirv.ArrayLength",
+    "summary": "Result is the length of a run-time array.",
+    "description": "OpArrayLength requires a runtime array (OpTypeRuntimeArray), which is only\n    permitted as the final member of a Storage Buffer struct.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.ArrayLength %ptr, 1 : !spirv.ptr<!spirv.struct<(f32, !spirv.rtarray<f32>)>, StorageBuffer> -> i32\n    ```",
+    "operands": [
+      { "name": "structure", "type": "Type<And<[ SPIRV_IsPtrType, CPred < ::llvm::isa<::mlir::spirv::StructType>( ::llvm::cast<::mlir::spirv::PointerType>($_self) .getPointeeType()) > ]>, pointer to struct type>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SignlessOrUnsignedIntOfWidths<[32, 64]>" }
+    ],
+    "attributes": [
+      { "name": "array_member", "type": "I32Attr" }
+    ],
+    "assemblyFormat": "$structure `,` $array_member attr-dict `:` type($structure) `->` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
     "name": "spirv.AtomicAnd",
     "summary": "Perform the following steps atomically with respect to any other atomic\n    accesses within Scope to the same location:",
     "description": "1) load through Pointer to get an Original Value,\n\n    2) get a New Value by the bitwise AND of Original Value and Value, and\n\n    3) store the New Value back through Pointer.\n\n    The instruction’s result is the Original Value.\n\n    Result Type must be an integer type scalar.\n\n     The type of Value must be the same as Result Type.  The type of the\n    value pointed to by Pointer must be the same as Result Type.\n\n    Memory must be a valid memory Scope.\n\n    <!-- End of AutoGen section -->\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.AtomicAnd <Device> <None> %pointer, %value :\n                       !spirv.ptr<i32, StorageBuffer>\n    ```",
@@ -55707,6 +55723,24 @@
       { "type": "SameOperandsAndResultType" }
     ],
     "assemblyFormat": "operands attr-dict `:` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.GL.Refract",
+    "summary": "Calculate refraction direction vector",
+    "description": "For the incident vector I, surface normal N, and ratio of indices of\n    refraction eta, let k = 1.0 - eta * eta * (1.0 - dot(N, I) * dot(N, I)).\n    Result is 0.0 if k < 0.0, else eta * I - (eta * dot(N, I) + sqrt(k)) * N.\n\n    I and N must already be normalized in order to achieve the desired result.\n\n    I and N must be a scalar or vector whose component type is floating-point.\n    eta must be a floating-point scalar.\n\n    Result Type and the types of I and N must be the same type.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.GL.Refract %i, %n, %eta : f32, f32, f32 -> f32\n    %1 = spirv.GL.Refract %i, %n, %eta : vector<3xf32>, vector<3xf32>, f32 -> vector<3xf32>\n    ```",
+    "operands": [
+      { "name": "i", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" },
+      { "name": "n", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" },
+      { "name": "eta", "type": "SPIRV_Float" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['i', 'n', 'result']>" }
+    ],
+    "assemblyFormat": "operands attr-dict `:` type($i) `,` type($n) `,` type($eta) `->` type($result)",
     "hasCustomAssemblyFormat": true
   },
   {

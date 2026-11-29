@@ -59,14 +59,57 @@ mlir.ModelFactory = class {
             case 'mlir.text': {
                 const decoder = await context.read('text.decoder');
                 const config = new _.ParserConfig(new _.DialectContext(metadata));
-                const sourceMgr = new _.SourceMgr();
-                const buffer = new _.MemoryBuffer(decoder, context.identifier);
-                sourceMgr.addNewSourceBuffer(buffer);
-                const state = new _.ParserState(sourceMgr, config);
-                const parser = new _.TopLevelOperationParser(state);
-                const block = new _.Block();
-                parser.parse(block);
-                const model = new mlir.Model(config, 'MLIR', '', block, state.attributeAliasDefinitions);
+                // Split -split-input-file tests and -mlir-print-ir-after-all dumps
+                let split = false;
+                if (decoder.encoding === 'utf-8') {
+                    const data = decoder.buffer.subarray(0, 0x10000);
+                    const header = new TextDecoder().decode(data);
+                    split = /^\/\/.*RUN:.*-split-input-file/m.test(header) || /^\/\/ -----\/\/ IR Dump /m.test(header);
+                }
+                const decoders = [];
+                if (split) {
+                    const buffer = decoder.buffer;
+                    const marker = [0x2F, 0x2F, 0x20, 0x2D, 0x2D, 0x2D, 0x2D, 0x2D]; // '// -----'
+                    const match = (offset) => marker.every((value, i) => buffer[offset + i] === value);
+                    // Position of the next marker, or -1
+                    const find = (position) => {
+                        let index = buffer.indexOf(marker[0], position);
+                        while (index !== -1 && !match(index)) {
+                            index = buffer.indexOf(marker[0], index + 1);
+                        }
+                        return index;
+                    };
+                    let start = decoder.position;
+                    let index = find(start);
+                    while (index !== -1) {
+                        // Skip the empty section before a marker at the start of the file
+                        if (index > start) {
+                            const data = buffer.subarray(start, index);
+                            decoders.push(text.Decoder.open(data));
+                        }
+                        start = index + marker.length;
+                        index = find(start);
+                    }
+                    // The rest of the file is the last section
+                    const data = buffer.subarray(start);
+                    decoders.push(text.Decoder.open(data));
+                } else {
+                    decoders.push(decoder);
+                }
+                const blocks = [];
+                const aliases = [];
+                for (const section of decoders) {
+                    const sourceMgr = new _.SourceMgr();
+                    const buffer = new _.MemoryBuffer(section, context.identifier);
+                    sourceMgr.addNewSourceBuffer(buffer);
+                    const state = new _.ParserState(sourceMgr, config);
+                    const parser = new _.TopLevelOperationParser(state);
+                    const block = new _.Block();
+                    parser.parse(block);
+                    blocks.push(block);
+                    aliases.push(state.attributeAliasDefinitions);
+                }
+                const model = new mlir.Model(config, 'MLIR', '', blocks, aliases);
                 return model;
             }
             case 'mlir.binary': {
@@ -76,7 +119,7 @@ mlir.ModelFactory = class {
                 const block = reader.read();
                 const format = `MLIR Bytecode v${reader.version.value}`;
                 const producer = reader.producer;
-                const model = new mlir.Model(config, format, producer, block, new Map());
+                const model = new mlir.Model(config, format, producer, [block]);
                 return model;
             }
             default: {
@@ -88,74 +131,112 @@ mlir.ModelFactory = class {
 
 mlir.Model = class {
 
-    constructor(config, format, producer, block, attributeAliasDefinitions) {
+    constructor(config, format, producer, blocks, aliases) {
         this.format = format;
         this.producer = producer || '';
         this.modules = [];
         this.functions = [];
         this.metadata = [];
-        const modules = [];
         const isFunc = (name) => name.endsWith('.func') || /\.func_v\d+$/.test(name);
         const isModule = (name) => name.endsWith('.module');
-        const collectModules = (operations, path, attributes) => {
-            let identifier = 0;
-            const funcs = [];
-            const ops = [];
-            for (const op of operations) {
-                if (isFunc(op.name.getStringRef())) {
-                    funcs.push(op);
-                } else if (isModule(op.name.getStringRef())) {
-                    let name = op.getAttr('sym_name');
-                    name = name ? name.value : `$${identifier++}`;
-                    const modulePath = [...path, name];
-                    for (const region of op.regions || []) {
-                        for (const blk of region.blocks || []) {
-                            collectModules(blk.operations || [], modulePath, op.getAttrDictionary());
+        const items = [];
+        const counts = new Map();
+        for (let i = 0; i < blocks.length; i++) {
+            const block = blocks[i];
+            const attributeAliasDefinitions = aliases ? aliases[i] : new Map();
+            const modules = [];
+            const collectModules = (operations, path, attributes) => {
+                let identifier = 0;
+                const funcs = [];
+                const ops = [];
+                const symbols = new Set();
+                for (const op of operations) {
+                    // Ref impl: verifySymbolTable (SymbolTable.cpp)
+                    const sym_name = op.getAttr('sym_name');
+                    if (sym_name instanceof _.StringAttr) {
+                        if (symbols.has(sym_name.value)) {
+                            throw new mlir.Error(`Duplicate symbol named '${sym_name.value}'.`);
                         }
+                        symbols.add(sym_name.value);
                     }
-                } else {
-                    ops.push(op);
+                    if (isFunc(op.name.getStringRef())) {
+                        funcs.push(op);
+                    } else if (isModule(op.name.getStringRef())) {
+                        let name = op.getAttr('sym_name');
+                        name = name ? name.value : `$${identifier++}`;
+                        const modulePath = [...path, name];
+                        for (const region of op.regions || []) {
+                            for (const blk of region.blocks || []) {
+                                collectModules(blk.operations || [], modulePath, op.getAttrDictionary());
+                            }
+                        }
+                    } else {
+                        ops.push(op);
+                    }
+                }
+                if (funcs.length > 0 || ops.length > 0) {
+                    let name = null;
+                    if (attributes.get('sym_name')) {
+                        name = attributes.get('sym_name');
+                        name = `@${name.value}`;
+                    }
+                    modules.push({ path, symName: name, funcs, ops, attributes });
+                }
+            };
+            collectModules(block.operations, [], new Map());
+            const formatPrefix = (path, symName) => {
+                if (symName) {
+                    return symName;
+                }
+                if (modules.length !== 1 && path.length > 0) {
+                    return path.map((path) => `${path}`).join('::');
+                }
+                return '';
+            };
+            const functions = new Map();
+            let identifier = 0;
+            for (const module of modules) {
+                const prefix = formatPrefix(module.path, module.symName);
+                for (const func of module.funcs) {
+                    const sym_name = func.getAttr('sym_name');
+                    const base = sym_name ? sym_name.value : `$${identifier}`;
+                    identifier++;
+                    const name = prefix ? `${prefix}::@${base}` : `@${base}`;
+                    functions.set(name, { func, prefix, base, module });
                 }
             }
-            if (funcs.length > 0 || ops.length > 0) {
-                let name = null;
-                if (attributes.get('sym_name')) {
-                    name = attributes.get('sym_name');
-                    name = `@${name.value}`;
+            const graphs = [];
+            for (const module of modules) {
+                if (module.ops.length > 0 || module.attributes.size > 0) {
+                    const name = formatPrefix(module.path, module.symName) || '';
+                    graphs.push({ name, module });
                 }
-                modules.push({ path, symName: name, funcs, ops, attributes });
             }
-        };
-        collectModules(block.operations, [], new Map());
-        const formatPrefix = (path, symName) => {
-            if (symName) {
-                return symName;
+            const names = new Set([...functions.keys(), ...graphs.map((graph) => graph.name), ...attributeAliasDefinitions.keys()]);
+            for (const name of names) {
+                counts.set(name, (counts.get(name) || 0) + 1);
             }
-            if (modules.length !== 1 && path.length > 0) {
-                return path.map((path) => `${path}`).join('::');
-            }
-            return '';
-        };
-        const functions = new Map();
-        let identifier = 0;
-        for (const module of modules) {
-            const prefix = formatPrefix(module.path, module.symName);
-            for (const func of module.funcs) {
-                const sym_name = func.getAttr('sym_name');
-                const base = sym_name ? sym_name.value : `$${identifier}`;
-                identifier++;
-                const name = prefix ? `${prefix}::@${base}` : `@${base}`;
-                functions.set(name, { func, prefix, base, module });
-            }
+            items.push({ functions, graphs, attributeAliasDefinitions, names });
         }
-        const context = new mlir.Context(functions);
-        for (const [name, info] of functions) {
-            const graph = context.graph(info.func, name);
-            this.functions.push(graph);
-        }
-        for (const module of modules) {
-            if (module.ops.length > 0 || module.attributes.size > 0) {
-                const name = formatPrefix(module.path, module.symName) || '';
+        for (let i = 0; i < items.length; i++) {
+            const { functions, graphs, attributeAliasDefinitions, names } = items[i];
+            // In a split file, unnamed modules and names that repeat across sections get the section prefix
+            const prefixed = new Map();
+            if (items.length > 1) {
+                for (const name of names) {
+                    if (!name) {
+                        prefixed.set(name, `$${i}`);
+                    } else if (name.startsWith('$') || counts.get(name) > 1) {
+                        prefixed.set(name, `$${i}::${name}`);
+                    }
+                }
+            }
+            const context = new mlir.Context(functions, prefixed);
+            for (const [name, info] of functions) {
+                const graph = context.graph(info.func, name);
+                this.functions.push(graph);
+            }
+            for (const { name, module } of graphs) {
                 const opName = _.RegisteredOperationName.lookup('builtin.module', config.context);
                 const state = new _.OperationState(null, opName);
                 state.attributes = module.attributes;
@@ -164,14 +245,14 @@ mlir.Model = class {
                 const graph = context.graph(op, name);
                 this.modules.push(graph);
             }
-        }
-        for (const [name, attribute] of attributeAliasDefinitions) {
-            let value = attribute.type;
-            if (!value) {
-                value = attribute.toString();
+            for (const [name, attribute] of attributeAliasDefinitions) {
+                let value = attribute.type;
+                if (!value) {
+                    value = attribute.toString();
+                }
+                const metadata = new mlir.Argument(prefixed.get(name) || name, value, 'attribute');
+                this.metadata.push(metadata);
             }
-            const metadata = new mlir.Argument(name, value, 'attribute');
-            this.metadata.push(metadata);
         }
     }
 };
@@ -755,8 +836,9 @@ mlir.TensorShape = class {
 
 mlir.Context = class {
 
-    constructor(functions) {
+    constructor(functions, prefixed) {
         this._functions = functions; // Map of fullName -> {func, prefix, base, module}
+        this._prefixed = prefixed; // Map of fullName -> name with section prefix
         this._graphs = new Map();
         this._constructing = new Set();
     }
@@ -764,7 +846,7 @@ mlir.Context = class {
     graph(module, name) {
         if (!this._graphs.has(name)) {
             this._constructing.add(name);
-            const graph = new mlir.Graph(module, this, name);
+            const graph = new mlir.Graph(module, this, this._name(name));
             this._graphs.set(name, graph);
             this._constructing.delete(name);
         }
@@ -776,7 +858,7 @@ mlir.Context = class {
             return this._graphs.get(name);
         }
         if (this._constructing.has(name)) {
-            return { name, type: 'function', nodes: [], inputs: [], outputs: [] };
+            return { name: this._name(name), type: 'function', nodes: [], inputs: [], outputs: [] };
         }
         if (this._functions.has(name)) {
             const info = this._functions.get(name);
@@ -788,12 +870,19 @@ mlir.Context = class {
                     return this._graphs.get(fullName);
                 }
                 if (this._constructing.has(fullName)) {
-                    return { name: fullName, type: 'function', nodes: [], inputs: [], outputs: [] };
+                    return { name: this._name(fullName), type: 'function', nodes: [], inputs: [], outputs: [] };
                 }
                 return this.graph(info.func, fullName);
             }
         }
         return null;
+    }
+
+    _name(name) {
+        if (this._prefixed.has(name)) {
+            return this._prefixed.get(name);
+        }
+        return name;
     }
 };
 
@@ -3210,7 +3299,7 @@ _.Parser = class {
             }
             this.consumeToken(_.Token.integer);
             if (!this.isCurrentTokenAKeyword() || this.getTokenSpelling().str() !== 'to') {
-                return new _.FileLineColLoc(str, startLine, startCol);
+                return new _.FileLineColLoc(this.context, str, startLine, startCol);
             }
             this.consumeToken();
             let endLine = null;
@@ -4509,6 +4598,9 @@ _.TopLevelOperationParser = class extends _.Parser {
             attr = this.parseAttribute();
         }
         this.state.attributeAliasDefinitions.set(aliasName, attr);
+        if (attr instanceof _.LocationAttr) {
+            attr.alias = aliasName;
+        }
     }
 
     parseTypeAliasDef() {
@@ -7387,6 +7479,14 @@ _.LocationAttr = class {
         throw new mlir.Error(`Unsupported location type '${this.constructor.name}'.`);
     }
 
+    // Ref impl: nested locations print as their alias (AsmPrinter.cpp)
+    printNestedLocation() {
+        if (this.alias) {
+            return this.alias;
+        }
+        return this.printLocationInternal();
+    }
+
     toString() {
         return `loc(${this.printLocationInternal()})`;
     }
@@ -7445,7 +7545,7 @@ _.NameLoc = class extends _.LocationAttr {
 
     printLocationInternal() {
         if (this.childLoc) {
-            return `"${this._name}"(${this.childLoc.printLocationInternal()})`;
+            return `"${this._name}"(${this.childLoc.printNestedLocation()})`;
         }
         return `"${this._name}"`;
     }
@@ -7460,7 +7560,7 @@ _.CallSiteLoc = class extends _.LocationAttr {
     }
 
     printLocationInternal() {
-        return `callsite(${this.callee.printLocationInternal()} at ${this.caller.printLocationInternal()})`;
+        return `callsite(${this.callee.printNestedLocation()} at ${this.caller.printNestedLocation()})`;
     }
 };
 
@@ -7473,7 +7573,7 @@ _.FusedLoc = class extends _.LocationAttr {
     }
 
     printLocationInternal() {
-        const locStrs = this.locations.map((loc) => loc.printLocationInternal());
+        const locStrs = this.locations.map((loc) => loc.printNestedLocation());
         if (this.metadata) {
             return `fused<${this.metadata}>[${locStrs.join(', ')}]`;
         }
@@ -7503,7 +7603,7 @@ _.OpaqueLoc = class extends _.LocationAttr {
     }
 
     printLocationInternal() {
-        return this.fallbackLoc.printLocationInternal();
+        return this.fallbackLoc.printNestedLocation();
     }
 };
 
@@ -7906,8 +8006,8 @@ _.BytecodeReader = class {
             const dictAttr = this.attrTypeReader.readAttribute(dictAttrIdx);
             if (dictAttr && dictAttr.value) {
                 if (dictAttr.value instanceof Map) {
-                    // Already parsed as Map from custom-encoded DictionaryAttr
-                    opState.attributes = dictAttr.value;
+                    // Already parsed as Map from custom-encoded DictionaryAttr, copied since attributes are shared
+                    opState.attributes = new Map(dictAttr.value);
                 } else if (typeof dictAttr.value === 'string') {
                     // Parse dictionary attribute from ASM string format
                     opState.attributes = this.parseAttributeDict(dictAttr.value);
@@ -10761,11 +10861,7 @@ _.Dialect = class {
     }
 
     parseSymbolNameAttr(parser) {
-        const value = parser.parseOptionalSymbolName();
-        if (value) {
-            return new _.StringAttr(value);
-        }
-        return null;
+        return parser.parseOptionalSymbolName();
     }
 
     parseSymbolRefAttr(parser) {
