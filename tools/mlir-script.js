@@ -977,11 +977,9 @@ const test = async (pattern) => {
     const fileErrors = new Map(); // file -> [error lines]
     const allFiles = new Set();
     const code = await new Promise((resolve, reject) => {
-        const cmd = 'node';
-        const args = ['--max-old-space-size=8192', './test/models.js', 'continue', pattern];
-        const proc = child_process.spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+        const command = `node --max-old-space-size=8192 ./test/models.js continue "${pattern}" 2>&1`;
+        const proc = child_process.spawn(command, { shell: true, stdio: ['ignore', 'pipe', 'inherit'] });
         const stdout = readline.createInterface({ input: proc.stdout, crlfDelay: Infinity });
-        const stderr = readline.createInterface({ input: proc.stderr, crlfDelay: Infinity });
         const processLine = (line) => {
             writeLine(line);
             const stripped = line.trim();
@@ -1004,7 +1002,6 @@ const test = async (pattern) => {
             }
         };
         stdout.on('line', processLine);
-        stderr.on('line', processLine);
         proc.on('error', (error) => reject(new Error(`Failed to start process: ${error.message}`)));
         proc.on('close', resolve);
     });
@@ -1057,7 +1054,6 @@ const test = async (pattern) => {
         'third_party/source/mlir/llvm-project/mlir/test/Dialect/GPU/invalid.mlir',
         'third_party/source/mlir/llvm-project/mlir/test/Dialect/IRDL/invalid.irdl.mlir',
         'third_party/source/mlir/llvm-project/mlir/test/Dialect/IRDL/regions-ops.irdl.mlir',
-        'third_party/source/mlir/llvm-project/mlir/test/Dialect/IRDL/variadics.irdl.mlir',
         'third_party/source/mlir/llvm-project/mlir/test/Dialect/Linalg/invalid.mlir',
         'third_party/source/mlir/llvm-project/mlir/test/Dialect/Linalg/transform-ops-invalid.mlir',
         'third_party/source/mlir/llvm-project/mlir/test/Dialect/LLVMIR/func.mlir',
@@ -1119,7 +1115,6 @@ const test = async (pattern) => {
         'third_party/source/mlir/llvm-project/mlir/test/IR/properties-invalid.mlir',
         'third_party/source/mlir/llvm-project/mlir/test/IR/parser-string-literal-comment.mlir',
         'third_party/source/mlir/llvm-project/mlir/test/IR/traits.mlir',
-        'third_party/source/mlir/llvm-project/mlir/test/IR/zero_whitespace.mlir',
         'third_party/source/mlir/llvm-project/mlir/test/Target/LLVMIR/nvvmir-invalid.mlir',
         'third_party/source/mlir/llvm-project/mlir/test/mlir-opt/split-markers.mlir',
         'third_party/source/mlir/llvm-project/mlir/test/mlir-tblgen/attr-or-type-format.mlir',

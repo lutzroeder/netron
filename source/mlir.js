@@ -2633,6 +2633,10 @@ _.Lexer = class {
                     this._skipWhitespace();
                     this._position = this._currentPosition;
                     continue;
+                case '\0':
+                    this._read();
+                    this._position = this._currentPosition;
+                    continue;
                 case '/':
                     if (this._peek() !== '/') {
                         this._read();
@@ -3956,7 +3960,7 @@ _.Parser = class {
                     /^f[0-9]+$/.test(tokenValue) || tokenValue === 'bf16' || tokenValue === 'tf32' ||
                     /^f\d+E\d+M\d+/.test(tokenValue) || tokenValue === 'complex' || tokenValue === 'tuple') {
                     const parsedType = this.parseType();
-                    return { value: parsedType, type: new _.PrimitiveType('type') };
+                    return new _.TypeAttrOf(parsedType);
                 }
                 if (tokenValue === 'DEFAULT') {
                     this.consumeToken(_.Token.bare_identifier);
@@ -3967,7 +3971,7 @@ _.Parser = class {
             }
             case _.Token.exclamation_identifier: {
                 const parsedType = this.parseType();
-                return { value: parsedType, type: new _.PrimitiveType('type') };
+                return new _.TypeAttrOf(parsedType);
             }
             case _.Token.percent_identifier: {
                 const value = this.getTokenSpelling().str();
@@ -4086,6 +4090,11 @@ _.Parser = class {
             parseElement();
         }
         this.parseToken(_.Token.greater, "Expected '>' to close dense attribute");
+        const size = type.shape.reduce((a, b) => a * Number(b), 1);
+        if (values.length === 1 && size > 1) {
+            values.length = size;
+            values.fill(values[0]);
+        }
         const extractedValues = values.map((v) => {
             if (v instanceof _.IntegerAttr) {
                 return typeof v.value === 'bigint' ? v.value : Number(v.value);
@@ -17395,10 +17404,10 @@ _.IRDLDialect = class extends _.Dialect {
         const nameValues = [];
         const variadicityValues = [];
         const parseOne = () => {
-            const variadicity = parser.parseOptionalKeyword(['single', 'optional', 'variadic']);
             const name = parser.parseKeyword();
             nameValues.push(name);
             parser.parseColon();
+            const variadicity = parser.parseOptionalKeyword(['single', 'optional', 'variadic']);
             const value = parser.parseOperand();
             argValues.push(value);
             variadicityValues.push(variadicity || 'single');
@@ -18530,6 +18539,12 @@ _.spirv.SPIRVDialect = class extends _.Dialect {
             const gvSymName = parser.parseOptionalSymbolName();
             if (gvSymName) {
                 result.addAttribute('sym_name', gvSymName);
+            }
+            if (parser.parseOptionalKeyword('data_type')) {
+                parser.parseLParen();
+                const dataType = parser.parseType();
+                parser.parseRParen();
+                result.addAttribute('data_type', new _.TypeAttrOf(dataType));
             }
             if (parser.parseOptionalKeyword('initializer')) {
                 parser.parseLParen();

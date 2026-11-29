@@ -36143,6 +36143,25 @@
     "assemblyFormat": "enum($op) $addr (`,` $offset^)? `shape` `=` enum($shape)\n    oilist(`abs` $abs | `nan` $nan) attr-dict\n    `:` type($data) `,` type($redVal)"
   },
   {
+    "name": "nvvm.tcgen05.ld.red.spcompress",
+    "summary": "Tcgen05 tensor memory load and 2:4 sparse compress, with optional reduce",
+    "description": "The `nvvm.tcgen05.ld.red.spcompress` op models both the\n    `tcgen05.ld.spcompress` and the `tcgen05.ld.red.spcompress` instructions.\n    It asynchronously loads `32x32b.num` f32 elements from the Tensor Memory at\n    the location specified by the 32-bit address operand `addr`, collectively\n    across all threads of the warp, and compresses them in-line using the 2:4\n    structured sparsity pattern: two out of every four loaded elements are\n    returned in `data`, and their 2-bit indices are returned in `metadata`.\n\n    The two elements kept from each group of four are selected by the row\n    operation `op` (`min` or `max`). If `abs` is true, the elements are compared\n    by their absolute values. NaN elements are always preserved.\n\n    If the optional result `redVal` is present, the op lowers to\n    `tcgen05.ld.red.spcompress`: the loaded elements are additionally reduced\n    across columns in each lane with the same operation `op`, and the result is\n    returned in `redVal`. If `abs` is true, the absolute values are used for the\n    reduction as well. `nan` only applies to the reduction, so it requires\n    `redVal`; the compression always preserves NaN elements.\n\n    The repeat factor `num` is inferred from the length of `data`, and\n    `metadata` must occupy `ceil(num / 32)` 32-bit registers. A single register\n    may be either `i32` or `vector<1xi32>`:\n    ```\n    |==============================================|\n    | num   |  data            |  metadata         |\n    |==============================================|\n    | x4    |  vector<2xf32>   |  i32              |\n    | x8    |  vector<4xf32>   |  i32              |\n    | x16   |  vector<8xf32>   |  i32              |\n    | x32   |  vector<16xf32>  |  i32              |\n    | x64   |  vector<32xf32>  |  vector<2xi32>    |\n    | x128  |  vector<64xf32>  |  vector<4xi32>    |\n    |==============================================|\n    ```\n\n    All the threads in the warp must specify the same value of `addr`, which\n    must be the base address of the collective load operation.\n\n    Example:\n    ```mlir\n      // tcgen05.ld.spcompress\n      %metadata, %data = nvvm.tcgen05.ld.red.spcompress max %addr abs = true\n        : i32, vector<2xf32>\n\n      // tcgen05.ld.red.spcompress\n      %metadata, %data, %redval = nvvm.tcgen05.ld.red.spcompress min %addr\n        abs = true nan = true : vector<2xi32>, vector<32xf32>, f32\n    ```\n\n    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tcgen05-instructions-tcgen05-ld)",
+    "operands": [
+      { "name": "addr", "type": "LLVM_PointerTensor" }
+    ],
+    "results": [
+      { "name": "metadata", "type": "AnyTypeOf<[I32, FixedVectorOfRankAndLengthAndType<[1], [1, 2, 4], [I32]>]>" },
+      { "name": "data", "type": "FixedVectorOfRankAndLengthAndType<[1], [2, 4, 8, 16, 32, 64], [F32]>" },
+      { "name": "redVal", "type": "Optional<F32>" }
+    ],
+    "attributes": [
+      { "name": "op", "type": "ConfinedAttr<ReductionKindAttr{add|and|max|min|or|umax|umin|xor|fmin|fmax}, [EnumAttrIsOneOf<ReductionKindAttr{add|and|max|min|or|umax|umin|xor|fmin|fmax}, [ReductionKindMin, ReductionKindMax]>]>" },
+      { "name": "abs", "type": "DefaultValuedAttr<BoolAttr, false>" },
+      { "name": "nan", "type": "DefaultValuedAttr<BoolAttr, false>" }
+    ],
+    "assemblyFormat": "enum($op) $addr oilist(`abs` `=` $abs | `nan` `=` $nan) attr-dict\n    `:` type($metadata) `,` type($data) (`,` type($redVal)^)?"
+  },
+  {
     "name": "nvvm.tcgen05.mma",
     "summary": "Performs MMA operation on 5th-gen tensor cores",
     "description": "The `tcgen05.mma` operation is an asynchronous tensor core instruction that\n    performs matrix multiplication, accumulation in a single fused operation. It\n    targets 5th-generation tensor cores, providing developers with fine-grained\n    control over execution and scheduling.\n\n    ```\n    D = A * B + (D * 2^ -scaleInputD)    // if `scaleInputD` is provided\n    D = A * B                            // if `enableInputD` is false\n    D = A * B + D                        // otherwise\n    ```\n\n    where:\n    - A is an `M x K` matrix in tensor memory or described using shared memory descriptor\n    - B is a `K x N` matrix described using shared memory descriptor\n    - D is an `M x N` accumulator matrix in tensor memory\n\n    The `shared memory descriptor` can be generated using `tcgen05.mma_smem_desc` Op\n\n    - idesc is a 32-bit value representing the [Instruction Descriptor](https://docs.nvidia.com/cuda/parallel-thread-execution/#tcgen05-instruction-descriptor)\n\n    Optional Operands:\n    - `scaleInputD` is an Immediate value operand used for scaling D matrix by 2 ^ (-scaleInputD). The valid range is [0, 15]\n\n    - `disableOutputLane` is a vector mask for selective output\n      * vector<4 x i32> when ctaGroup is CTA_1\n      * vector<8 x i32> when ctaGroup is CTA_2\n\n    Required Attributes:\n    - `kind` is a Tcgen05MMAKind attribute\n\n    - `ctaGroup` specifies CTA group configuration\n      * cta_1: MMA will be performed on the current thread's CTA\n      * cta_2: MMA will be performed on the current thread and it's peer CTA\n\n    Default Attributes:\n    - collectorOp is a Tcgen05MMACollectorOp attribute with matrix A as the collector buffer\n    - collectorOpB is a Tcgen05MMACollectorOp attribute with matrix B as the collector buffer\n\n    - `aShift` shifts the rows of the A matrix down by one row and can only be\n       applied if A is in tensor memory\n\n    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tcgen05-mma-instructions-mma)",
@@ -36382,9 +36401,24 @@
     "assemblyFormat": "$kind attr-dict"
   },
   {
+    "name": "nvvm.tensormap.query.alloc_class_large",
+    "summary": "Queries whether the allocation class of a tensor-map object is large",
+    "description": "The `nvvm.tensormap.query.alloc_class_large` operation queries whether the\n    tensor allocation class of the tensor-map object at the location specified\n    by `addr` has been set to `large` (see `nvvm.tensormap.replace`).\n\n    - `res`: An `i1` that is `true` only if the allocation class of the\n      tensor-map object has been set to `large`.\n    - `addr`: A pointer to the tensor-map object. It must be a generic, global,\n      shared::cta, or const pointer. If `in_param_space` is specified, `addr`\n      must be a generic pointer and is interpreted as referring to the\n      parameter state space.\n\n    [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-query-alloc-class-large)",
+    "operands": [
+      { "name": "addr", "type": "AnyTypeOf<[LLVM_PointerGeneric, LLVM_PointerGlobal, LLVM_PointerShared, LLVM_PointerConst]>" }
+    ],
+    "results": [
+      { "name": "res", "type": "I1" }
+    ],
+    "attributes": [
+      { "name": "in_param_space", "type": "UnitAttr" }
+    ],
+    "assemblyFormat": "(`in_param_space` $in_param_space^ `,`)? $addr attr-dict `:` type($addr)\n    `->` type($res)"
+  },
+  {
     "name": "nvvm.tensormap.replace",
     "summary": "Modifies a field of the tensor-map object",
-    "description": "The `nvvm.tensormap.replace` replaces the specified field of the tensor-map \n    object at the location specified by `addr` with a new value (specified by \n    `new_value` or `new_value_attr`).\n\n    The `field` argument specifies the field of the tensor-map object to \n    replace.\n\n    `new_value` is an `i32`/`i64` argument that specifies the new value to \n    replace the `field` with for the `global_address`, `rank`, `box_dim`, \n    `global_dim`, `global_stride`, and `element_stride` fields. It must be an \n    `i64` for the `global_address` and `global_stride` fields and `i32` for the \n    remaining fields.\n    \n    For `rank`, `new_value` must be one less than the desired tensor rank as \n    this field uses zero-based numbering.\n\n    `new_value_attr` is an attribute that specifies the new value to replace \n    the `field` with for the `elemtype`, `interleave_layout`, `swizzle_mode`, \n    `swizzle_atomicity`, and `fill_mode` fields. It takes the place of \n    `new_value` for these fields. It must be a valid attribute corresponding to \n    the `field` type.\n\n    The ordinal `ord` is an immediate integer argument that specifies the \n    ordinal of the `field` across the tensor which needs to be replaced and is \n    required only for the `box_dim`, `global_dim`, `global_stride`, and \n    `element_stride` fields.\n\n    [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-replace)",
+    "description": "The `nvvm.tensormap.replace` replaces the specified field of the tensor-map \n    object at the location specified by `addr` with a new value (specified by \n    `new_value` or `new_value_attr`).\n\n    The `field` argument specifies the field of the tensor-map object to \n    replace.\n\n    `new_value` is an `i32`/`i64` argument that specifies the new value to \n    replace the `field` with for the `global_address`, `rank`, `box_dim`, \n    `global_dim`, `global_stride`, and `element_stride` fields. It must be an \n    `i64` for the `global_address` and `global_stride` fields and `i32` for the \n    remaining fields.\n    \n    For `rank`, `new_value` must be one less than the desired tensor rank as \n    this field uses zero-based numbering.\n\n    `new_value_attr` is an attribute that specifies the new value to replace \n    the `field` with for the `elemtype`, `interleave_layout`, `swizzle_mode`, \n    `swizzle_atomicity`, and `fill_mode` fields. It takes the place of \n    `new_value` for these fields. It must be a valid attribute corresponding to \n    the `field` type.\n\n    The ordinal `ord` is an immediate integer argument that specifies the \n    ordinal of the `field` across the tensor which needs to be replaced and is \n    required only for the `box_dim`, `global_dim`, `global_stride`, and \n    `element_stride` fields.\n\n    The optional `alloc_class` modifier specifies the tensor allocation class\n    of the tensor-map object to be set along with the new address and is\n    supported only for the `global_address` field. When it is omitted, the\n    allocation class is set to `small`. To set only the allocation class, use\n    `nvvm.tensormap.replace.alloc_class`.\n\n    [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-replace)",
     "operands": [
       { "name": "addr", "type": "AnyTypeOf<[LLVM_PointerGlobal, LLVM_PointerShared]>" },
       { "name": "new_value", "type": "Optional<AnyTypeOf<[ I64, I32 ]>>" }
@@ -36392,9 +36426,22 @@
     "attributes": [
       { "name": "field", "type": "TensormapFieldAttr{global_address|rank|box_dim|global_dim|global_stride|element_stride|elemtype|interleave_layout|swizzle_mode|swizzle_atomicity|fill_mode}" },
       { "name": "ord", "type": "OptionalAttr<ConfinedAttr<I32Attr, [ IntMinValue < 0 >, IntMaxValue < 4 > ]>>" },
-      { "name": "new_value_attr", "type": "OptionalAttr<TensormapFieldValueAttr>" }
+      { "name": "new_value_attr", "type": "OptionalAttr<TensormapFieldValueAttr>" },
+      { "name": "alloc_class", "type": "OptionalAttr<TensormapAllocClassAttr{small|large|same}>" }
     ],
-    "assemblyFormat": "`field` `=` enum($field) (`[` $ord^ `]`)? `,` `new_value` `=`\n    ($new_value_attr^):($new_value)? `in` $addr attr-dict `:` type(operands)"
+    "assemblyFormat": "`field` `=` enum($field) (`[` $ord^ `]`)? `,` `new_value` `=`\n    ($new_value_attr^):($new_value)? `in` $addr\n    (`,` `alloc_class` `=` enum($alloc_class)^)? attr-dict `:` type(operands)"
+  },
+  {
+    "name": "nvvm.tensormap.replace.alloc_class",
+    "summary": "Modifies the allocation class of the tensor-map object",
+    "description": "The `nvvm.tensormap.replace.alloc_class` operation sets the tensor\n    allocation class of the tensor-map object at the location specified by\n    `addr` to `alloc_class`, without modifying any other field of the\n    tensor-map object.\n\n    - `alloc_class`: The new allocation class of the tensor-map object. It must\n      be either `small` or `large`.\n    - `addr`: A pointer to the tensor-map object. It must be a global or\n      shared::cta pointer.\n\n    To set the allocation class along with a new global address, use\n    `nvvm.tensormap.replace` with the `global_address` field instead.\n\n    [For more information, see PTX ISA.](https://docs.nvidia.com/cuda/parallel-thread-execution/#data-movement-and-conversion-instructions-tensormap-replace)",
+    "operands": [
+      { "name": "addr", "type": "AnyTypeOf<[LLVM_PointerGlobal, LLVM_PointerShared]>" }
+    ],
+    "attributes": [
+      { "name": "alloc_class", "type": "ConfinedAttr<TensormapAllocClassAttr{small|large|same}, [EnumAttrIsOneOf<TensormapAllocClassAttr{small|large|same}, [TensormapAllocClassSmall, TensormapAllocClassLarge]>]>" }
+    ],
+    "assemblyFormat": "enum($alloc_class) `in` $addr attr-dict `:` type($addr)"
   },
   {
     "name": "nvvm.vote.sync",
@@ -54109,6 +54156,23 @@
     "hasCustomAssemblyFormat": true
   },
   {
+    "name": "spirv.CL.s_add_sat",
+    "summary": "Saturating addition of two signed integer operands",
+    "description": "Returns the saturated value of x + y, where x and y are treated as\n    signed integers.\n\n    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer\n    values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.s_add_sat %0, %1 : i32\n    %3 = spirv.CL.s_add_sat %0, %1 : vector<3xi16>\n    ```",
+    "operands": [
+      { "name": "lhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" },
+      { "name": "rhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "operands attr-dict `:` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
     "name": "spirv.CL.s_clamp",
     "summary": "Clamp x between min and max values.",
     "description": "Returns min(max(x, minval), maxval), where x, minval and maxval are\n    interpreted as signed integers. The resulting value is poison if\n    minval > maxval.\n\n    Result Type, x, minval and maxval must be integer or vector(2,3,4,8,16)\n    of integer values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.CL.s_clamp %x, %min, %max : i32\n    %1 = spirv.CL.s_clamp %x, %min, %max : vector<3xi16>\n    ```",
@@ -54147,6 +54211,23 @@
     "name": "spirv.CL.s_min",
     "summary": "Return minimum of two signed integer operands",
     "description": "Returns y if x < y, otherwise it returns x, where x and y are treated as signed integers.\n\n    Result Type,x and y must be integer or vector(2,3,4,8,16) of integer values.\n\n    All of the operands, including the Result Type operand, must be of the same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.s_min %0, %1 : i32\n    %3 = spirv.CL.s_min %0, %1 : vector<3xi16>\n    ```",
+    "operands": [
+      { "name": "lhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" },
+      { "name": "rhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "operands attr-dict `:` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.s_sub_sat",
+    "summary": "Saturating subtraction of two signed integer operands",
+    "description": "Returns the saturated value of x - y, where x and y are treated as\n    signed integers.\n\n    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer\n    values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.s_sub_sat %0, %1 : i32\n    %3 = spirv.CL.s_sub_sat %0, %1 : vector<3xi16>\n    ```",
     "operands": [
       { "name": "lhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" },
       { "name": "rhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" }
@@ -54275,6 +54356,23 @@
     "hasCustomAssemblyFormat": true
   },
   {
+    "name": "spirv.CL.u_add_sat",
+    "summary": "Saturating addition of two unsigned integer operands",
+    "description": "Returns the saturated value of x + y, where x and y are treated as\n    unsigned integers.\n\n    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer\n    values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.u_add_sat %0, %1 : i32\n    %3 = spirv.CL.u_add_sat %0, %1 : vector<3xi16>\n    ```",
+    "operands": [
+      { "name": "lhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" },
+      { "name": "rhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "operands attr-dict `:` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
     "name": "spirv.CL.u_clamp",
     "summary": "Clamp x between min and max values.",
     "description": "Returns min(max(x, minval), maxval), where x, minval and maxval are\n    interpreted as unsigned integers. The resulting value is poison if\n    minval > maxval.\n\n    Result Type, x, minval and maxval must be integer or vector(2,3,4,8,16)\n    of integer values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.CL.u_clamp %x, %min, %max : i32\n    %1 = spirv.CL.u_clamp %x, %min, %max : vector<3xi16>\n    ```",
@@ -54313,6 +54411,23 @@
     "name": "spirv.CL.u_min",
     "summary": "Return minimum of two unsigned integer operands",
     "description": "Returns y if x < y, otherwise it returns x, where x and y are treated as unsigned integers.\n\n    Result Type,x and y must be integer or vector(2,3,4,8,16) of integer values.\n\n    All of the operands, including the Result Type operand, must be of the same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.u_min %0, %1 : i32\n    %3 = spirv.CL.u_min %0, %1 : vector<3xi16>\n    ```",
+    "operands": [
+      { "name": "lhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" },
+      { "name": "rhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "operands attr-dict `:` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.u_sub_sat",
+    "summary": "Saturating subtraction of two unsigned integer operands",
+    "description": "Returns the saturated value of x - y, where x and y are treated as\n    unsigned integers.\n\n    Result Type, x and y must be integer or vector(2,3,4,8,16) of integer\n    values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.u_sub_sat %0, %1 : i32\n    %3 = spirv.CL.u_sub_sat %0, %1 : vector<3xi16>\n    ```",
     "operands": [
       { "name": "lhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" },
       { "name": "rhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Integer>" }
@@ -54502,6 +54617,13 @@
       { "type": "AllTypesMatch<['operand', 'result']>" }
     ],
     "assemblyFormat": "$operand attr-dict `:` type($operand)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.DemoteToHelperInvocation",
+    "summary": "Demote fragment shader invocation to a helper invocation.",
+    "description": "Demotes the fragment shader invocation to a helper invocation. Subsequent\n    memory writes have no effect, and the invocation is treated as a helper\n    invocation for the remainder of its execution. Only valid in the Fragment\n    Execution Model.\n\n    #### Example:\n\n    ```mlir\n    spirv.DemoteToHelperInvocation\n    ```",
+    "assemblyFormat": "attr-dict",
     "hasCustomAssemblyFormat": true
   },
   {
@@ -56059,7 +56181,7 @@
   {
     "name": "spirv.GlobalVariable",
     "summary": "Allocate an object in memory at module scope. The object is\n    referenced using a symbol name.",
-    "description": "The variable type must be an OpTypePointer. Its type operand is the type of\n    object in memory.\n\n    Storage Class is the Storage Class of the memory holding the object. It\n    cannot be Generic. It must be the same as the Storage Class operand of\n    the variable types. Only those storage classes that are valid at module\n    scope (like Input, Output, StorageBuffer, etc.) are valid.\n\n    Initializer is optional.  If Initializer is present, it will be\n    the initial value of the variable’s memory content. Initializer\n    must be an symbol defined from a constant instruction or other\n    `spirv.GlobalVariable` operation in module scope. Initializer must\n    have the same type as the type of the defined symbol.\n\n    <!-- End of AutoGen section -->\n\n    ```\n    variable-op ::= `spirv.GlobalVariable` spirv-type symbol-ref-id\n                    (`initializer(` symbol-ref-id `)`)?\n                    (`bind(` integer-literal, integer-literal `)`)?\n                    (`built_in(` string-literal `)`)?\n                    attribute-dict?\n    ```\n\n    where `initializer` specifies initializer and `bind` specifies the\n    descriptor set and binding number. `built_in` specifies SPIR-V\n    BuiltIn decoration associated with the op.\n\n    #### Example:\n\n    ```mlir\n    spirv.GlobalVariable @var0 : !spirv.ptr<f32, Input>\n    spirv.GlobalVariable @var1 initializer(@var0) : !spirv.ptr<f32, Output>\n    spirv.GlobalVariable @var2 bind(1, 2) : !spirv.ptr<f32, Uniform>\n    spirv.GlobalVariable @var3 built_in(\"GlobalInvocationId\") : !spirv.ptr<vector<3xi32>, Input>\n    ```",
+    "description": "The variable type must be an OpTypePointer or an OpTypeUntypedPointerKHR.\n    For OpTypePointer, its type operand is the type of object in memory. For\n    OpTypeUntypedPointerKHR, the type of object in memory is given by the\n    optional `data_type`, which must be specified for the Private and\n    Workgroup storage classes.\n\n    Storage Class is the Storage Class of the memory holding the object. It\n    cannot be Generic. It must be the same as the Storage Class operand of\n    the variable types. Only those storage classes that are valid at module\n    scope (like Input, Output, StorageBuffer, etc.) are valid.\n\n    Initializer is optional.  If Initializer is present, it will be\n    the initial value of the variable’s memory content. Initializer\n    must be an symbol defined from a constant instruction or other\n    `spirv.GlobalVariable` operation in module scope. Initializer must\n    have the same type as the type of the defined symbol.\n\n    <!-- End of AutoGen section -->\n\n    ```\n    variable-op ::= `spirv.GlobalVariable` spirv-type symbol-ref-id\n                    (`data_type(` spirv-type `)`)?\n                    (`initializer(` symbol-ref-id `)`)?\n                    (`bind(` integer-literal, integer-literal `)`)?\n                    (`built_in(` string-literal `)`)?\n                    attribute-dict?\n    ```\n\n    where `data_type` specifies the object type of an untyped pointer\n    variable, `initializer` specifies initializer and `bind` specifies the\n    descriptor set and binding number. `built_in` specifies SPIR-V\n    BuiltIn decoration associated with the op.\n\n    #### Example:\n\n    ```mlir\n    spirv.GlobalVariable @var0 : !spirv.ptr<f32, Input>\n    spirv.GlobalVariable @var1 initializer(@var0) : !spirv.ptr<f32, Output>\n    spirv.GlobalVariable @var2 bind(1, 2) : !spirv.ptr<f32, Uniform>\n    spirv.GlobalVariable @var3 built_in(\"GlobalInvocationId\") : !spirv.ptr<vector<3xi32>, Input>\n    spirv.GlobalVariable @var4 data_type(f32) : !spirv.untyped_ptr<Workgroup>\n    ```",
     "attributes": [
       { "name": "type", "type": "TypeAttr" },
       { "name": "sym_name", "type": "StrAttr" },
@@ -56069,7 +56191,8 @@
       { "name": "descriptor_set", "type": "OptionalAttr<I32Attr>" },
       { "name": "built_in", "type": "OptionalAttr<StrAttr>" },
       { "name": "linkage_attributes", "type": "OptionalAttr<SPIRV_LinkageAttributesAttr>" },
-      { "name": "sym_visibility", "type": "OptionalAttr<StrAttr>" }
+      { "name": "sym_visibility", "type": "OptionalAttr<StrAttr>" },
+      { "name": "data_type", "type": "OptionalAttr<TypeAttrOf<SPIRV_Type>>" }
     ],
     "hasCustomAssemblyFormat": true
   },
@@ -57728,7 +57851,7 @@
     "summary": "Get the address of a global variable.",
     "description": "Variables in module scope are defined using symbol names. This op generates\n    an SSA value that can be used to refer to the symbol within function scope\n    for use in ops that expect an SSA value. This operation has no corresponding\n    SPIR-V instruction; it's merely used for modelling purpose in the SPIR-V\n    dialect. Since variables in module scope in SPIR-V dialect are of pointer\n    type, this op returns a pointer type as well, and the type is the same as\n    the variable referenced.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.mlir.addressof @global_var : !spirv.ptr<f32, Input>\n    ```",
     "results": [
-      { "name": "pointer", "type": "SPIRV_AnyPtr" }
+      { "name": "pointer", "type": "SPIRV_AnyPtrOrUntypedPtr" }
     ],
     "attributes": [
       { "name": "variable", "type": "FlatSymbolRefAttr" }
@@ -93612,6 +93735,27 @@
     ]
   },
   {
+    "name": "top.DynBqMm2Fp4",
+    "summary": "W4A4 block-quantized fp4 matmul operator",
+    "description": "Block-quantized matmul whose activation is quantized to fp4 (e2m1) on\n    device, per K block, and whose weight arrives pre-quantized:\n\n    ```math\n      amax[m,g] = max_k |x[m, g*block + k]|\n      s[m,g]    = max(amax[m,g], eps) / (fp4_max * global_x_scale)\n      xs[m,g]   = fp8e4m3(s[m,g])   or   2^ceil(log2(s[m,g])) for an e8m0 scale\n      xq[m,k]   = fp4(x[m,k] / (xs[m,g] * global_x_scale))\n      out[m,n]  = sum_g (sum_{k in g} xq[m,k] * wq[n,k]) * xs[m,g] * ws[n,g]\n                  * global_x_scale / global_w_scale\n    ```\n\n    global_x_scale positions the block scales inside the scale dtype's dynamic\n    range and is cancelled again by the instruction's requant operand, so on its\n    own it does not change the result: the op is a plain matmul of x against\n    wq * ws.\n\n    global_w_scale is the per-tensor weight global scale of a two-level (NVFP4\n    style) weight, i.e. 1 / weight_scale_2. The stored block scale is the raw\n    quantization byte, so it still carries that factor and the requant operand\n    divides it back out. It is 1.0 for a single-level weight.\n\n    input:        bf16 or fp16, [..., M, K]; the output has the same dtype.\n    weight:       fp4 e2m1 packed two codes per byte (low nibble = even k),\n                  uint8 [N, K/2].\n    weight_scale: the weight block scale as raw bytes, uint8 [N, K/block_size].\n                  scale_dtype says how to read them: \"e4m3\" is fp8e4m3, \"e8m0\"\n                  is an unsigned exponent where the value is 2^(byte-127). The\n                  instruction requires the activation scale to have the same\n                  dtype, so this also selects the kernel variant.\n    bias:         an optional per-output-channel [N] vector, in fp32 or in the\n                  output dtype; none selects the no-bias kernel variant.",
+    "operands": [
+      { "name": "input", "type": "AnyTensor" },
+      { "name": "weight", "type": "AnyTensor" },
+      { "name": "weight_scale", "type": "AnyTensor" },
+      { "name": "bias", "type": "AnyTensorOrNone" }
+    ],
+    "results": [
+      { "name": "output", "type": "AnyTensor" }
+    ],
+    "attributes": [
+      { "name": "block_size", "type": "DefaultValuedAttr<I64Attr, 32>" },
+      { "name": "scale_dtype", "type": "DefaultValuedAttr<StrAttr, \"e4m3\">" },
+      { "name": "global_x_scale", "type": "DefaultValuedAttr<F32Attr, 1.0>" },
+      { "name": "global_w_scale", "type": "DefaultValuedAttr<F32Attr, 1.0>" },
+      { "name": "ktile", "type": "DefaultValuedAttr<I64Attr, 0>" }
+    ]
+  },
+  {
     "name": "top.Einsum",
     "summary": "Einsum operator",
     "description": "1.Op Introduction\n    # https://pytorch.org/docs/1.13/generated/torch.einsum.html?highlight=einsum#torch.einsum\n    The Einsum operator implements Einstein summation notation, which provides a concise way to specify tensor operations.\n\n    2.Math formula\n    ```math\n        \\mathrm{Output}=\\sum_{i\\in I}A_iB_j\\ldots\n    ```\n\n    3.activation and weight\n    input(act.): input tensor.;\n\n    4.attributes\n    mode: determines how the input tensors will be combined based on the specified subscripts. ;",
@@ -109137,6 +109281,7 @@
       { "name": "coeffs", "type": "OptionalAttr<TypedArrayAttrBase<F64Attr>>" },
       { "name": "ginfo", "type": "OptionalAttr<Tpu_LayerGroupAttr>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
+      { "name": "dyn_multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" }
     ]
   },
@@ -109162,6 +109307,7 @@
       { "name": "f8_scales", "type": "OptionalAttr<TypedArrayAttrBase<F64Attr>>" },
       { "name": "ginfo", "type": "OptionalAttr<Tpu_LayerGroupAttr>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
+      { "name": "dyn_multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" }
     ]
   },
@@ -109429,6 +109575,7 @@
       { "name": "with_scale", "type": "DefaultValuedAttr<BoolAttr, true>" },
       { "name": "round_mode", "type": "DefaultValuedAttr<Tpu_RoundModeAttr{HalfAwayFromZero|HalfUp|HalfDown|HalfToEven|HalfToOdd|HalfTowardsZero|TowardsZero|Up|Down}, tpu::RoundMode::HalfAwayFromZero>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
+      { "name": "dyn_multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" }
     ]
   },
@@ -109639,6 +109786,7 @@
       { "name": "support_compress", "type": "DefaultValuedAttr<BoolAttr, true>" },
       { "name": "compress_info", "type": "OptionalAttr<Tpu_CompressAttr>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
+      { "name": "dyn_multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" }
     ]
   },
@@ -110155,6 +110303,7 @@
       { "name": "rshift", "type": "DefaultValuedAttr<SI32Attr, 0>" },
       { "name": "ginfo", "type": "OptionalAttr<Tpu_LayerGroupAttr>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
+      { "name": "dyn_multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" }
     ]
   },
@@ -110175,6 +110324,27 @@
       { "name": "round_mode", "type": "DefaultValuedAttr<Tpu_RoundModeAttr{HalfAwayFromZero|HalfUp|HalfDown|HalfToEven|HalfToOdd|HalfTowardsZero|TowardsZero|Up|Down}, tpu::RoundMode::HalfAwayFromZero>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" }
+    ]
+  },
+  {
+    "name": "tpu.DynBqMm2Fp4",
+    "summary": "W4A4 block-quantized fp4 matmul operator",
+    "description": "1.Op Introduction\n    Block-quantized matmul that quantizes the activation to fp4 (e2m1) on\n    device, per K block, and consumes a pre-quantized fp4 weight. Backed by the\n    PPL kernel dyn_bq_mm2_fp4, which uses the BQ_MM2_NT_FP4 instruction, so it\n    is bm1684x2 (cv84x6) only.\n\n    2.Math formula\n    ```math\n            out = (dynquant_fp4(x) . dequant_fp4(weight, weight_scale))\n                  * global_x_scale / global_w_scale\n    ```\n    The activation block scale is computed on device and never leaves it; the\n    instruction applies both block scales and the requant operand internally.\n\n    3.activation and weight\n    input(act.): bf16 or fp16, [..., M, K]; the output dtype always matches it.;\n    weight(w.): fp4 e2m1 packed two codes per byte (low nibble = even k),\n                uint8 [N, K/2].;\n    weight_scale(w.): the block scale as raw bytes, uint8 [N, K/block_size],\n                read according to scale_dtype. The instruction requires the\n                activation scale to have the same dtype, so this also selects\n                the kernel variant.;\n    bias(w.): an optional per-output-channel [N] vector, in fp32 or in the\n                output dtype; none selects the no-bias kernel variant.;\n\n    4 attributes\n    block_size: the fp4 quantization block, 16/32/64/128, must divide K.;\n    scale_dtype: \"e4m3\" (fp8e4m3 bytes) or \"e8m0\" (unsigned exponent bytes,\n                value 2^(byte-127)).;\n    global_x_scale: activation global scale; positions the block scales and is\n                cancelled again by the requant operand, so on its own it does\n                not change the result, only the fp4 range usage.;\n    global_w_scale: per-tensor weight global scale of a two-level (NVFP4 style)\n                weight, i.e. 1 / weight_scale_2. The stored block scale is the\n                raw quantization byte, so it still carries that factor and the\n                requant operand divides it back out; 1.0 for a single-level\n                weight.;\n    ktile: K tile for the on-device quantization chunk; 0 picks the largest one\n                that still fits LMEM.;",
+    "operands": [
+      { "name": "input", "type": "AnyRankedTensor" },
+      { "name": "weight", "type": "AnyRankedTensor" },
+      { "name": "weight_scale", "type": "AnyRankedTensor" },
+      { "name": "bias", "type": "AnyTensorOrNone" }
+    ],
+    "results": [
+      { "name": "output", "type": "AnyRankedTensor" }
+    ],
+    "attributes": [
+      { "name": "block_size", "type": "DefaultValuedAttr<I64Attr, 32>" },
+      { "name": "scale_dtype", "type": "DefaultValuedAttr<StrAttr, \"e4m3\">" },
+      { "name": "global_x_scale", "type": "DefaultValuedAttr<F32Attr, 1.0>" },
+      { "name": "global_w_scale", "type": "DefaultValuedAttr<F32Attr, 1.0>" },
+      { "name": "ktile", "type": "DefaultValuedAttr<I64Attr, 0>" }
     ]
   },
   {
@@ -110219,6 +110389,12 @@
       { "name": "mk", "type": "I64Attr" },
       { "name": "keep_dims", "type": "DefaultValuedAttr<BoolAttr, true>" },
       { "name": "mask_size", "type": "DefaultValuedAttr<SI32Attr, 0>" },
+      { "name": "quantized_qk", "type": "DefaultValuedAttr<BoolAttr, false>" },
+      { "name": "score_scale_fp16", "type": "DefaultValuedAttr<BoolAttr, false>" },
+      { "name": "qk_output_scale", "type": "DefaultValuedAttr<F64Attr, 1.0>" },
+      { "name": "qk_multiplier", "type": "DefaultValuedAttr<I64Attr, 1>" },
+      { "name": "qk_rshift", "type": "DefaultValuedAttr<I64Attr, 0>" },
+      { "name": "qk_output_zp", "type": "DefaultValuedAttr<I64Attr, 0>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" }
     ]
   },
@@ -110693,6 +110869,7 @@
       { "name": "axis", "type": "SI32Attr" },
       { "name": "eps", "type": "F64Attr" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
+      { "name": "dyn_multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" }
     ]
   },
@@ -111197,6 +111374,7 @@
       { "name": "weight_bits", "type": "OptionalAttr<I64Attr>" },
       { "name": "round_mode", "type": "DefaultValuedAttr<Tpu_RoundModeAttr{HalfAwayFromZero|HalfUp|HalfDown|HalfToEven|HalfToOdd|HalfTowardsZero|TowardsZero|Up|Down}, tpu::RoundMode::HalfAwayFromZero>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
+      { "name": "dyn_multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" },
       { "name": "dq_type", "type": "DefaultValuedAttr<DqTypeAttr, \"NONE\">" },
       { "name": "q_group_size", "type": "DefaultValuedAttr<I64Attr, 0>" }
@@ -111523,6 +111701,7 @@
       { "name": "out_f8_scales", "type": "OptionalAttr<TypedArrayAttrBase<F64Attr>>" },
       { "name": "ginfo", "type": "OptionalAttr<Tpu_LayerGroupAttr>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
+      { "name": "dyn_multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" }
     ]
   },
@@ -111544,6 +111723,7 @@
       { "name": "rshift", "type": "DefaultValuedAttr<SI32Attr, 0>" },
       { "name": "ginfo", "type": "OptionalAttr<Tpu_LayerGroupAttr>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
+      { "name": "dyn_multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" }
     ]
   },
@@ -112559,6 +112739,7 @@
       { "name": "beta", "type": "DefaultValuedAttr<F64Attr, 1.0>" },
       { "name": "round_mode", "type": "DefaultValuedAttr<Tpu_RoundModeAttr{HalfAwayFromZero|HalfUp|HalfDown|HalfToEven|HalfToOdd|HalfTowardsZero|TowardsZero|Up|Down}, tpu::RoundMode::HalfAwayFromZero>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
+      { "name": "dyn_multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" }
     ]
   },
@@ -112724,6 +112905,7 @@
       { "name": "f8_scales", "type": "OptionalAttr<TypedArrayAttrBase<F64Attr>>" },
       { "name": "ginfo", "type": "OptionalAttr<Tpu_LayerGroupAttr>" },
       { "name": "multicore", "type": "OptionalAttr<BoolAttr>" },
+      { "name": "dyn_multicore", "type": "OptionalAttr<BoolAttr>" },
       { "name": "do_core_parallel", "type": "OptionalAttr<BoolAttr>" }
     ]
   },
@@ -140865,6 +141047,42 @@
     "assemblyFormat": "attr-dict `:` type($result)"
   },
   {
+    "name": "xla_gpu.dsmem_extract",
+    "summary": "Extracts an element from a peer CTA's shared memory tensor.",
+    "description": "Reads an element at CTA-local index `$local_index` from the 1D\n    shared-memory tensor `$tensor` residing in cluster CTA `$cta_rank` via\n    distributed shared memory (DSMEM).\n\n    ```mlir\n    %val = xla_gpu.dsmem_extract %shared[%cta_rank, %local_idx]\n        : tensor<1024xf32>\n    ```",
+    "operands": [
+      { "name": "tensor", "type": "AnyStaticShapeTensor" },
+      { "name": "cta_rank", "type": "Index" },
+      { "name": "local_index", "type": "Index" }
+    ],
+    "results": [
+      { "name": "result", "type": "AnyType" }
+    ],
+    "traits": [
+      { "type": "TypesMatchWith<'tensor', 'result', 'mlir::cast<mlir::ShapedType>($_self).getElementType()'>" }
+    ],
+    "assemblyFormat": "$tensor `[` $cta_rank `,` $local_index `]` attr-dict `:` type($tensor)"
+  },
+  {
+    "name": "xla_gpu.dsmem_insert",
+    "summary": "Inserts an element into a peer CTA's shared memory tensor.",
+    "description": "Writes `$scalar` at CTA-local index `$local_index` into the 1D\n    shared-memory tensor `$dest` residing in cluster CTA `$cta_rank` via\n    distributed shared memory (DSMEM), returning the updated tensor token.\n\n    ```mlir\n    %updated = xla_gpu.dsmem_insert %val into %shared[%cta_rank, %local_idx]\n        : tensor<1024xf32>\n    ```",
+    "operands": [
+      { "name": "scalar", "type": "AnyType" },
+      { "name": "dest", "type": "AnyStaticShapeTensor" },
+      { "name": "cta_rank", "type": "Index" },
+      { "name": "local_index", "type": "Index" }
+    ],
+    "results": [
+      { "name": "result", "type": "AnyStaticShapeTensor" }
+    ],
+    "traits": [
+      { "type": "TypesMatchWith<'dest', 'result', '$_self'>" },
+      { "type": "TypesMatchWith<'dest', 'scalar', 'mlir::cast<mlir::ShapedType>($_self).getElementType()'>" }
+    ],
+    "assemblyFormat": "$scalar `into` $dest `[` $cta_rank `,` $local_index `]` attr-dict `:` type($dest)"
+  },
+  {
     "name": "xla_gpu.insert",
     "summary": "Inserts an indexed vector into a tensor",
     "operands": [
@@ -140937,10 +141155,13 @@
     "results": [
       { "name": "results", "type": "Variadic<AnyRankedTensor>" }
     ],
+    "attributes": [
+      { "name": "scope", "type": "DefaultValuedAttr<GPU_BarrierScopeAttr{subgroup|workgroup|cluster}, ::mlir::gpu::BarrierScope::Workgroup>" }
+    ],
     "traits": [
       { "type": "TypesMatchWith<'operands', 'results', '$_self'>" }
     ],
-    "assemblyFormat": "operands attr-dict `:` type($operands)"
+    "assemblyFormat": "(`scope` $scope^)? $operands attr-dict `:` type($operands)"
   },
   {
     "name": "xla.apply_indexing",

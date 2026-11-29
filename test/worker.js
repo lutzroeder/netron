@@ -353,38 +353,41 @@ export class Target {
                                     tensor.type.dataType !== 'complex<int32>') {
                                     let data_type = '?';
                                     switch (tensor.type.dataType) {
-                                        case 'boolean': data_type = 'bool'; break;
                                         case 'bfloat16': data_type = 'float32'; break;
+                                        case 'boolean': data_type = 'bool'; break;
+                                        case 'complex<bfloat16>': data_type = 'complex64'; break;
+                                        case 'complex<float16>': data_type = 'complex64'; break;
+                                        case 'complex<float32>': data_type = 'complex64'; break;
+                                        case 'complex<float64>': data_type = 'complex128'; break;
                                         case 'float4e2m1': data_type = 'float16'; break;
                                         case 'float4e2m1fn': data_type = 'float16'; break;
                                         case 'float6e2m3': data_type = 'float16'; break;
                                         case 'float6e2m3fn': data_type = 'float16'; break;
                                         case 'float6e3m2': data_type = 'float16'; break;
                                         case 'float6e3m2fn': data_type = 'float16'; break;
+                                        case 'float8e3m4': data_type = 'float16'; break;
+                                        case 'float8e4m3': data_type = 'float16'; break;
+                                        case 'float8e4m3b11fnuz': data_type = 'float16'; break;
+                                        case 'float8e4m3fn': data_type = 'float16'; break;
+                                        case 'float8e4m3fnuz': data_type = 'float16'; break;
                                         case 'float8e5m2': data_type = 'float16'; break;
                                         case 'float8e5m2fnuz': data_type = 'float16'; break;
                                         case 'float8e5m3fnu': data_type = 'float16'; break;
-                                        case 'float8e3m4': data_type = 'float16'; break;
-                                        case 'float8e4m3': data_type = 'float16'; break;
-                                        case 'float8e4m3fn': data_type = 'float16'; break;
-                                        case 'float8e4m3fnuz': data_type = 'float16'; break;
-                                        case 'float8e4m3b11fnuz': data_type = 'float16'; break;
-                                        case 'float8e8m0fnu': data_type = 'float16'; break;
                                         case 'float8e8m0': data_type = 'float16'; break;
+                                        case 'float8e8m0fnu': data_type = 'float16'; break;
                                         case 'float80': data_type = 'float64'; break;
                                         case 'float128': data_type = 'float64'; break;
-                                        case 'complex<float16>': data_type = 'complex64'; break;
-                                        case 'complex<float32>': data_type = 'complex64'; break;
-                                        case 'complex<float64>': data_type = 'complex128'; break;
+                                        case 'int4': data_type = 'int8'; break;
                                         case 'int48': data_type = 'int64'; break;
                                         case 'mxi8': data_type = 'float16'; break;
                                         case 'qint8': data_type = 'int8'; break;
                                         case 'qint16': data_type = 'int16'; break;
                                         case 'qint32': data_type = 'int32'; break;
+                                        case 'quint2x4': data_type = 'uint8'; break;
+                                        case 'quint4x2': data_type = 'uint8'; break;
                                         case 'quint8': data_type = 'uint8'; break;
                                         case 'quint16': data_type = 'uint16'; break;
-                                        case 'quint4x2': data_type = 'uint8'; break;
-                                        case 'quint2x4': data_type = 'uint8'; break;
+                                        case 'tf32': data_type = 'float32'; break;
                                         default: {
                                             const intMatch = tensor.type.dataType.match(/^(u?)int(\d+)$/);
                                             if (intMatch) {
