@@ -3060,7 +3060,8 @@
         { "name": "layer_output_norm", "type": "LAYER_NORM", "category": "Normalization" }
       ],
       "output": [
-        { "name": "output_norm", "type": "LAYER_NORM", "category": "Normalization" }
+        { "name": "output_norm", "type": "LAYER_NORM", "category": "Normalization" },
+        { "name": "dense_2", "type": "MUL_MAT" }
       ]
     }
   },
