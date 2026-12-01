@@ -18624,15 +18624,9 @@ _.spirv.SPIRVDialect = class extends _.Dialect {
             }
             const values = [];
             do {
-                const sym = parser.parseOptionalSymbolName();
-                if (!sym) {
-                    break;
-                }
-                values.push(new _.SymbolRefAttr(sym));
+                values.push(parser.parseAttribute());
             } while (parser.parseOptionalComma());
-            if (values.length > 0) {
-                result.addAttribute('values', values);
-            }
+            result.addAttribute('values', values);
             return true;
         }
         if (op === 'spirv.mlir.loop' || op === 'spv.mlir.loop' || op === 'spirv.mlir.selection' || op === 'spv.mlir.selection') {

@@ -1845,7 +1845,8 @@
       { "name": "retToken", "type": "TTG_AsyncToken" }
     ],
     "attributes": [
-      { "name": "count", "type": "ConfinedAttr<I32Attr, [IntNonNegative]>" }
+      { "name": "count", "type": "ConfinedAttr<I32Attr, [IntNonNegative]>" },
+      { "name": "may_complete_global_writes", "type": "DefaultValuedAttr<BoolAttr, true>" }
     ],
     "assemblyFormat": "($asyncToken^)? attr-dict"
   },
@@ -1879,7 +1880,8 @@
       { "name": "retToken", "type": "TTG_AsyncToken" }
     ],
     "attributes": [
-      { "name": "num", "type": "ConfinedAttr<I32Attr, [IntNonNegative]>" }
+      { "name": "num", "type": "ConfinedAttr<I32Attr, [IntNonNegative]>" },
+      { "name": "may_complete_global_writes", "type": "DefaultValuedAttr<BoolAttr, true>" }
     ],
     "assemblyFormat": "$asyncToken attr-dict"
   },
@@ -1894,7 +1896,8 @@
       { "name": "retToken", "type": "TTG_AsyncToken" }
     ],
     "attributes": [
-      { "name": "num_inst", "type": "I32Attr" }
+      { "name": "num_inst", "type": "I32Attr" },
+      { "name": "may_complete_global_writes", "type": "DefaultValuedAttr<BoolAttr, true>" }
     ],
     "assemblyFormat": "($asyncToken^)? attr-dict"
   },
@@ -54674,7 +54677,7 @@
     "description": "Entry Point must be the Entry Point `<id>` operand of an OpEntryPoint\n    instruction.\n\n    Mode is the execution mode. See Execution Mode.\n\n    This instruction is only valid when the Mode operand is an execution\n    mode that takes no Extra Operands, or takes Extra Operands that are not\n    `<id>` operands.\n\n    <!-- End of AutoGen section -->\n\n    ```\n    execution-mode ::= \"Invocations\" | \"SpacingEqual\" |\n                       <and other SPIR-V execution modes...>\n\n    execution-mode-op ::= `spirv.ExecutionMode ` ssa-use execution-mode\n                          (integer-literal (`, ` integer-literal)* )?\n    ```\n\n    #### Example:\n\n    ```mlir\n    spirv.ExecutionMode @foo \"ContractionOff\"\n    spirv.ExecutionMode @bar \"LocalSizeHint\", 3, 4, 5\n    ```",
     "attributes": [
       { "name": "fn", "type": "FlatSymbolRefAttr" },
-      { "name": "execution_mode", "type": "SPIRV_ExecutionModeAttr{Invocations|SpacingEqual|SpacingFractionalEven|SpacingFractionalOdd|VertexOrderCw|VertexOrderCcw|PixelCenterInteger|OriginUpperLeft|OriginLowerLeft|EarlyFragmentTests|PointMode|Xfb|DepthReplacing|DepthGreater|DepthLess|DepthUnchanged|LocalSize|LocalSizeHint|InputPoints|InputLines|InputLinesAdjacency|Triangles|InputTrianglesAdjacency|Quads|Isolines|OutputVertices|OutputPoints|OutputLineStrip|OutputTriangleStrip|VecTypeHint|ContractionOff|Initializer|Finalizer|SubgroupSize|SubgroupsPerWorkgroup|SubgroupsPerWorkgroupId|LocalSizeId|LocalSizeHintId|SubgroupUniformControlFlowKHR|PostDepthCoverage|DenormPreserve|DenormFlushToZero|SignedZeroInfNanPreserve|RoundingModeRTE|RoundingModeRTZ|EarlyAndLateFragmentTestsAMD|StencilRefReplacingEXT|StencilRefUnchangedFrontAMD|StencilRefGreaterFrontAMD|StencilRefLessFrontAMD|StencilRefUnchangedBackAMD|StencilRefGreaterBackAMD|StencilRefLessBackAMD|OutputLinesEXT|OutputPrimitivesEXT|DerivativeGroupQuadsNV|DerivativeGroupLinearNV|OutputTrianglesEXT|PixelInterlockOrderedEXT|PixelInterlockUnorderedEXT|SampleInterlockOrderedEXT|SampleInterlockUnorderedEXT|ShadingRateInterlockOrderedEXT|ShadingRateInterlockUnorderedEXT|SharedLocalMemorySizeINTEL|RoundingModeRTPINTEL|RoundingModeRTNINTEL|FloatingPointModeALTINTEL|FloatingPointModeIEEEINTEL|MaxWorkgroupSizeINTEL|MaxWorkDimINTEL|NoGlobalOffsetINTEL|NumSIMDWorkitemsINTEL|SchedulerTargetFmaxMhzINTEL|StreamingInterfaceINTEL|NamedBarrierCountINTEL}" },
+      { "name": "execution_mode", "type": "SPIRV_ExecutionModeAttr{Invocations|SpacingEqual|SpacingFractionalEven|SpacingFractionalOdd|VertexOrderCw|VertexOrderCcw|PixelCenterInteger|OriginUpperLeft|OriginLowerLeft|EarlyFragmentTests|PointMode|Xfb|DepthReplacing|DepthGreater|DepthLess|DepthUnchanged|LocalSize|LocalSizeHint|InputPoints|InputLines|InputLinesAdjacency|Triangles|InputTrianglesAdjacency|Quads|Isolines|OutputVertices|OutputPoints|OutputLineStrip|OutputTriangleStrip|VecTypeHint|ContractionOff|Initializer|Finalizer|SubgroupSize|SubgroupsPerWorkgroup|SubgroupsPerWorkgroupId|LocalSizeId|LocalSizeHintId|SubgroupUniformControlFlowKHR|PostDepthCoverage|DenormPreserve|DenormFlushToZero|SignedZeroInfNanPreserve|RoundingModeRTE|RoundingModeRTZ|EarlyAndLateFragmentTestsAMD|StencilRefReplacingEXT|StencilRefUnchangedFrontAMD|StencilRefGreaterFrontAMD|StencilRefLessFrontAMD|StencilRefUnchangedBackAMD|StencilRefGreaterBackAMD|StencilRefLessBackAMD|OutputLinesEXT|OutputPrimitivesEXT|DerivativeGroupQuadsNV|DerivativeGroupLinearNV|OutputTrianglesEXT|PixelInterlockOrderedEXT|PixelInterlockUnorderedEXT|SampleInterlockOrderedEXT|SampleInterlockUnorderedEXT|ShadingRateInterlockOrderedEXT|ShadingRateInterlockUnorderedEXT|SharedLocalMemorySizeINTEL|RoundingModeRTPINTEL|RoundingModeRTNINTEL|FloatingPointModeALTINTEL|FloatingPointModeIEEEINTEL|MaxWorkgroupSizeINTEL|MaxWorkDimINTEL|NoGlobalOffsetINTEL|NumSIMDWorkitemsINTEL|SchedulerTargetFmaxMhzINTEL|FPFastMathDefault|StreamingInterfaceINTEL|NamedBarrierCountINTEL}" },
       { "name": "values", "type": "TypedArrayAttrBase<I32Attr>" }
     ],
     "hasCustomAssemblyFormat": true
@@ -54682,11 +54685,11 @@
   {
     "name": "spirv.ExecutionModeId",
     "summary": "Declare an execution mode for an entry point, using <id>s as Extra\n    Operands.",
-    "description": "Entry Point must be the Entry Point <id> operand of an OpEntryPoint\n    instruction.\n\n    Mode is the execution mode. See Execution Mode.\n\n    This instruction is only valid if the Mode operand is an execution mode\n    that takes Extra Operands that are <id> operands. Otherwise, use\n    OpExecutionMode.\n\n    <!-- End of AutoGen section -->\n\n    ```\n    execution-mode ::= \"Invocations\" | \"SpacingEqual\" |\n                           <and other SPIR-V execution modes...>\n    execution-mode-id-op ::= `spirv.ExecutionMode ` ssa-use execution-mode\n                              symbol-reference (`, ` symbol-reference)*\n    ```\n\n    #### Example:\n\n    ```mlir\n    spirv.ExecutionModeId @foo \"LocalSizeId\" @var0, @var1, @var2\n    spirv.ExecutionModeId @bar \"LocalSizeHintId\" @x, @y, @z\n    ```",
+    "description": "Entry Point must be the Entry Point <id> operand of an OpEntryPoint\n    instruction.\n\n    Mode is the execution mode. See Execution Mode.\n\n    This instruction is only valid if the Mode operand is an execution mode\n    that takes Extra Operands that are <id> operands. Otherwise, use\n    OpExecutionMode.\n\n    <!-- End of AutoGen section -->\n\n    Specialization constant operands are symbol references. FPFastMathDefault\n    takes a scalar float type and an i32 constant.\n\n    ```\n    execution-mode ::= \"Invocations\" | \"SpacingEqual\" |\n                           <and other SPIR-V execution modes...>\n    execution-mode-id-op ::= `spirv.ExecutionMode ` ssa-use execution-mode\n                              id-operand (`, ` id-operand)*\n    id-operand ::= symbol-reference | type | integer-attribute\n    ```\n\n    #### Example:\n\n    ```mlir\n    spirv.ExecutionModeId @foo \"LocalSizeId\" @var0, @var1, @var2\n    spirv.ExecutionModeId @bar \"LocalSizeHintId\" @x, @y, @z\n    spirv.ExecutionModeId @baz \"FPFastMathDefault\" f32, 0 : i32\n    ```",
     "attributes": [
       { "name": "fn", "type": "FlatSymbolRefAttr" },
-      { "name": "execution_mode", "type": "SPIRV_ExecutionModeAttr{Invocations|SpacingEqual|SpacingFractionalEven|SpacingFractionalOdd|VertexOrderCw|VertexOrderCcw|PixelCenterInteger|OriginUpperLeft|OriginLowerLeft|EarlyFragmentTests|PointMode|Xfb|DepthReplacing|DepthGreater|DepthLess|DepthUnchanged|LocalSize|LocalSizeHint|InputPoints|InputLines|InputLinesAdjacency|Triangles|InputTrianglesAdjacency|Quads|Isolines|OutputVertices|OutputPoints|OutputLineStrip|OutputTriangleStrip|VecTypeHint|ContractionOff|Initializer|Finalizer|SubgroupSize|SubgroupsPerWorkgroup|SubgroupsPerWorkgroupId|LocalSizeId|LocalSizeHintId|SubgroupUniformControlFlowKHR|PostDepthCoverage|DenormPreserve|DenormFlushToZero|SignedZeroInfNanPreserve|RoundingModeRTE|RoundingModeRTZ|EarlyAndLateFragmentTestsAMD|StencilRefReplacingEXT|StencilRefUnchangedFrontAMD|StencilRefGreaterFrontAMD|StencilRefLessFrontAMD|StencilRefUnchangedBackAMD|StencilRefGreaterBackAMD|StencilRefLessBackAMD|OutputLinesEXT|OutputPrimitivesEXT|DerivativeGroupQuadsNV|DerivativeGroupLinearNV|OutputTrianglesEXT|PixelInterlockOrderedEXT|PixelInterlockUnorderedEXT|SampleInterlockOrderedEXT|SampleInterlockUnorderedEXT|ShadingRateInterlockOrderedEXT|ShadingRateInterlockUnorderedEXT|SharedLocalMemorySizeINTEL|RoundingModeRTPINTEL|RoundingModeRTNINTEL|FloatingPointModeALTINTEL|FloatingPointModeIEEEINTEL|MaxWorkgroupSizeINTEL|MaxWorkDimINTEL|NoGlobalOffsetINTEL|NumSIMDWorkitemsINTEL|SchedulerTargetFmaxMhzINTEL|StreamingInterfaceINTEL|NamedBarrierCountINTEL}" },
-      { "name": "values", "type": "TypedArrayAttrBase<SymbolRefAttr>" }
+      { "name": "execution_mode", "type": "SPIRV_ExecutionModeAttr{Invocations|SpacingEqual|SpacingFractionalEven|SpacingFractionalOdd|VertexOrderCw|VertexOrderCcw|PixelCenterInteger|OriginUpperLeft|OriginLowerLeft|EarlyFragmentTests|PointMode|Xfb|DepthReplacing|DepthGreater|DepthLess|DepthUnchanged|LocalSize|LocalSizeHint|InputPoints|InputLines|InputLinesAdjacency|Triangles|InputTrianglesAdjacency|Quads|Isolines|OutputVertices|OutputPoints|OutputLineStrip|OutputTriangleStrip|VecTypeHint|ContractionOff|Initializer|Finalizer|SubgroupSize|SubgroupsPerWorkgroup|SubgroupsPerWorkgroupId|LocalSizeId|LocalSizeHintId|SubgroupUniformControlFlowKHR|PostDepthCoverage|DenormPreserve|DenormFlushToZero|SignedZeroInfNanPreserve|RoundingModeRTE|RoundingModeRTZ|EarlyAndLateFragmentTestsAMD|StencilRefReplacingEXT|StencilRefUnchangedFrontAMD|StencilRefGreaterFrontAMD|StencilRefLessFrontAMD|StencilRefUnchangedBackAMD|StencilRefGreaterBackAMD|StencilRefLessBackAMD|OutputLinesEXT|OutputPrimitivesEXT|DerivativeGroupQuadsNV|DerivativeGroupLinearNV|OutputTrianglesEXT|PixelInterlockOrderedEXT|PixelInterlockUnorderedEXT|SampleInterlockOrderedEXT|SampleInterlockUnorderedEXT|ShadingRateInterlockOrderedEXT|ShadingRateInterlockUnorderedEXT|SharedLocalMemorySizeINTEL|RoundingModeRTPINTEL|RoundingModeRTNINTEL|FloatingPointModeALTINTEL|FloatingPointModeIEEEINTEL|MaxWorkgroupSizeINTEL|MaxWorkDimINTEL|NoGlobalOffsetINTEL|NumSIMDWorkitemsINTEL|SchedulerTargetFmaxMhzINTEL|FPFastMathDefault|StreamingInterfaceINTEL|NamedBarrierCountINTEL}" },
+      { "name": "values", "type": "ArrayAttr" }
     ],
     "hasCustomAssemblyFormat": true
   },
@@ -57253,6 +57256,19 @@
     "hasCustomAssemblyFormat": true
   },
   {
+    "name": "spirv.INTEL.ConstantFunctionPointer",
+    "summary": "Obtain the constant address of a function",
+    "description": "Result Type must be a pointer whose pointee type is the function type of\n    Function. Its Storage Class must be CodeSectionINTEL.\n\n    Function is the symbol of a `spirv.func`.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.INTEL.ConstantFunctionPointer @foo\n         : !spirv.ptr<(i32) -> i32, CodeSectionINTEL>\n    ```",
+    "results": [
+      { "name": "result", "type": "Type<And<[ SPIRV_IsPtrType, CPred < ::llvm::cast<::mlir::spirv::PointerType>($_self) .getStorageClass() ==  ::mlir::spirv::StorageClass::CodeSectionINTEL > ]>, pointer in the CodeSectionINTEL storage class>" }
+    ],
+    "attributes": [
+      { "name": "function", "type": "FlatSymbolRefAttr" }
+    ],
+    "assemblyFormat": "$function attr-dict `:` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
     "name": "spirv.INTEL.ControlBarrierArrive",
     "summary": "See extension SPV_INTEL_split_barrier",
     "description": "Indicates that an invocation has arrived at a split control barrier. This\n    may allow other invocations waiting on the split control barrier to continue\n    executing.\n\n    When `Execution` is `Workgroup` or larger, behavior is undefined unless all\n    invocations within `Execution` execute the same dynamic instance of this\n    instruction. When `Execution` is `Subgroup` or `Invocation`, the behavior of\n    this instruction in non-uniform control flow is defined by the client API.\n\n    If `Semantics` is not `None`, this instruction also serves as the start of a\n    memory barrier similar to an `OpMemoryBarrier` instruction with the same\n    `Memory` and `Semantics` operands. This allows atomically specifying both a\n    control barrier and a memory barrier (that is, without needing two\n    instructions). If `Semantics` is `None`, `Memory` is ignored.\n\n    #### Example:\n\n    ```mlir\n    spirv.ControlBarrierArrive <Workgroup> <Device> <Acquire|UniformMemory>\n    ```",
@@ -57653,12 +57669,12 @@
   {
     "name": "spirv.LifetimeStart",
     "summary": "Declare that an object was not defined before this instruction.",
-    "description": "Pointer is a pointer to the object whose lifetime is starting. Its type\n    must be an OpTypePointer with Storage Class Function.\n\n    Size is an unsigned 32-bit integer. Size must be 0 if Pointer is a\n    pointer to a non-void type or the Addresses capability is not declared.\n    If Size is non-zero, it is the number of bytes of memory whose lifetime\n    is starting.\n\n    <!-- End of AutoGen section -->\n\n    Only zero sizes are currently supported because SPIR-V dialect pointers\n    cannot point to void.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.Variable : !spirv.ptr<f32, Function>\n    spirv.LifetimeStart %0, 0 : !spirv.ptr<f32, Function>\n    ```",
+    "description": "Pointer is a pointer to the object whose lifetime is starting. Its type\n    must be an OpTypePointer with Storage Class Function.\n\n    Size is an unsigned 32-bit integer. Size must be 0 if Pointer is a\n    pointer to a non-void type or the Addresses capability is not declared.\n    If Size is non-zero, it is the number of bytes of memory whose lifetime\n    is starting.\n\n    <!-- End of AutoGen section -->\n\n    The size is not checked against the pointee type.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.Variable : !spirv.ptr<f32, Function>\n    spirv.LifetimeStart %0, 0 : !spirv.ptr<f32, Function>\n    ```",
     "operands": [
       { "name": "pointer", "type": "SPIRV_AnyPtr" }
     ],
     "attributes": [
-      { "name": "size", "type": "ConfinedAttr<I32Attr, [IntIsOneOf<[0]>]>" }
+      { "name": "size", "type": "I32Attr" }
     ],
     "assemblyFormat": "$pointer `,` $size attr-dict `:` type($pointer)",
     "hasCustomAssemblyFormat": true
@@ -57666,12 +57682,12 @@
   {
     "name": "spirv.LifetimeStop",
     "summary": "Declare that an object is dead after this instruction.",
-    "description": "Pointer is a pointer to the object whose lifetime is ending. Its type\n    must be an OpTypePointer with Storage Class Function.\n\n    Size is an unsigned 32-bit integer. Size must be 0 if Pointer is a\n    pointer to a non-void type or the Addresses capability is not declared.\n    If Size is non-zero, it is the number of bytes of memory whose lifetime\n    is ending.\n\n    <!-- End of AutoGen section -->\n\n    Only zero sizes are currently supported because SPIR-V dialect pointers\n    cannot point to void.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.Variable : !spirv.ptr<f32, Function>\n    spirv.LifetimeStop %0, 0 : !spirv.ptr<f32, Function>\n    ```",
+    "description": "Pointer is a pointer to the object whose lifetime is ending. Its type\n    must be an OpTypePointer with Storage Class Function.\n\n    Size is an unsigned 32-bit integer. Size must be 0 if Pointer is a\n    pointer to a non-void type or the Addresses capability is not declared.\n    If Size is non-zero, it is the number of bytes of memory whose lifetime\n    is ending.\n\n    <!-- End of AutoGen section -->\n\n    The size is not checked against the pointee type.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.Variable : !spirv.ptr<f32, Function>\n    spirv.LifetimeStop %0, 0 : !spirv.ptr<f32, Function>\n    ```",
     "operands": [
       { "name": "pointer", "type": "SPIRV_AnyPtr" }
     ],
     "attributes": [
-      { "name": "size", "type": "ConfinedAttr<I32Attr, [IntIsOneOf<[0]>]>" }
+      { "name": "size", "type": "I32Attr" }
     ],
     "assemblyFormat": "$pointer `,` $size attr-dict `:` type($pointer)",
     "hasCustomAssemblyFormat": true
@@ -68508,6 +68524,16 @@
     ],
     "results": [
       { "name": "res", "type": "AnyType" }
+    ]
+  },
+  {
+    "name": "test.operand_index_attr",
+    "summary": "op with an attribute constraint that references the op",
+    "operands": [
+      { "name": "inputs", "type": "Variadic<AnyType>" }
+    ],
+    "attributes": [
+      { "name": "index", "type": "ConfinedAttr<I64Attr, [AttrConstraint<CPred<::llvm::cast<::mlir::IntegerAttr>($_self).getInt() <  static_cast<int64_t>(($_op).getNumOperands())>, whose value is less than the number of operands>]>" }
     ]
   },
   {
@@ -114033,6 +114059,14 @@
     "assemblyFormat": "attr-dict"
   },
   {
+    "name": "transform.apply_patterns.x86.vector_contract_16bit_fp_to_fma",
+    "description": "Collect patterns to lower a BF16/F16 type vector.contract operation\n        to a FMA via emulation lowering using BF16/F16 packed operations.\n\n    With `bf16_fallback`, BF16 operands are instead up-converted to F32 with\n    integer bit operations, for targets without AVX2_BF16 ops. This also\n    accepts 16-wide contractions for AVX512 targets.",
+    "attributes": [
+      { "name": "fallback", "type": "UnitAttr" }
+    ],
+    "assemblyFormat": "(`bf16_fallback` $fallback^)? attr-dict"
+  },
+  {
     "name": "transform.apply_patterns.x86.vector_contract_bf16_to_fma",
     "description": "Collect patterns to lower a BF16 type vector.contract operation\n        to a FMA via emulation lowering using BF16 packed operations.",
     "assemblyFormat": "attr-dict"
@@ -119137,7 +119171,7 @@
   {
     "name": "ttg.async_wait",
     "summary": "Ensure all specified async_copy_* operations are complete.",
-    "description": "The `async_wait` op waits until at most \"num\" async copy groups are outstanding without synchronising CTA execution.\n    It takes zero or more `asyncToken` plus an integer `num` that specifies how many async copy groups can remain\n    outstanding after the `async_wait` op is completed. `num = 0` waits until all groups of async copies are complete.\n\n    This operation does not provide any synchronization in the CTA, if synchronization is needed use `ttg.local_barrier`\n    in addition to this operation.",
+    "description": "The `async_wait` op waits until at most \"num\" async copy groups are outstanding without synchronising CTA execution.\n    It takes zero or more `asyncToken` plus an integer `num` that specifies how many async copy groups can remain\n    outstanding after the `async_wait` op is completed. `num = 0` waits until all groups of async copies are complete.\n    Backends that use the same queue for async stores set `may_complete_global_writes`\n    when this wait may also complete a store.\n\n    This operation does not provide any synchronization in the CTA, if synchronization is needed use `ttg.local_barrier`\n    in addition to this operation.",
     "operands": [
       { "name": "asyncToken", "type": "Variadic<TTG_AsyncToken>" }
     ],
@@ -119145,7 +119179,8 @@
       { "name": "retToken", "type": "TTG_AsyncToken" }
     ],
     "attributes": [
-      { "name": "num", "type": "I32Attr" }
+      { "name": "num", "type": "I32Attr" },
+      { "name": "may_complete_global_writes", "type": "DefaultValuedAttr<BoolAttr, false>" }
     ],
     "assemblyFormat": "($asyncToken^)? attr-dict"
   },
@@ -142149,6 +142184,23 @@
     "assemblyFormat": "attr-dict `:` type($result)"
   },
   {
+    "name": "xtile.barrier",
+    "summary": "Syncs this program with the matching programs on peer GPUs.",
+    "description": "Signals matching programs on peer GPUs and waits for their signals so\n    earlier writes are visible to peers after the barrier. Mirrors\n    `triton_xla.block_barrier`; `world_size` is the size of `signal_buffers`.\n\n    The signal value is `epoch + barrier_index`, where `epoch` comes from\n    `xtile.kernel_epoch` and each barrier takes the next index (0, 1, ...).\n\n    `barrier_mode` picks the peers (full rules on `triton_xla.block_barrier`):\n    - `symmetric`: `pid` syncs with `pid` on every GPU (`signal_slot` omitted,\n      `signal_stride = 0`).\n    - `consumer_symmetric`, `producer_symmetric`, `pairwise_symmetric`:\n      programs `signal_stride` apart share a tile, identified by `signal_slot`\n      in `[0, world_size)` (`signal_stride > 0` and `signal_slot` required).\n\n    May sit in nested regions (not inside loops, since `barrier_index` is\n    static) and must use the entry function's signal buffer and rank. Barriers\n    on the same program cannot mix `pairwise_symmetric` or `consumer_symmetric`\n    with another mode or a different `signal_stride`. Declares no memory\n    effects (MLIR assumes unknown effects).\n\n    Example (2 GPUs):\n\n    ```mlir\n    xtile.barrier %signal, %rank, %epoch, %slot <barrier_mode =\n        pairwise_symmetric, signal_stride = 8, barrier_index = 0>\n        : memref<2xi64>\n    ```",
+    "operands": [
+      { "name": "signal_buffers", "type": "MemRefRankOf<[I64], [1]>" },
+      { "name": "rank", "type": "Index" },
+      { "name": "epoch", "type": "Index" },
+      { "name": "signal_slot", "type": "Optional<Index>" }
+    ],
+    "attributes": [
+      { "name": "barrier_mode", "type": "XTile_BarrierModeAttr{symmetric|consumer_symmetric|producer_symmetric|pairwise_symmetric}" },
+      { "name": "signal_stride", "type": "DefaultValuedOptionalAttr<ConfinedAttr<I64Attr, [ IntNonNegative ]>, 0>" },
+      { "name": "barrier_index", "type": "ConfinedAttr<I64Attr, [IntNonNegative]>" }
+    ],
+    "assemblyFormat": "$signal_buffers `,` $rank `,` $epoch (`,` $signal_slot^)? prop-dict\n    attr-dict `:` type($signal_buffers)"
+  },
+  {
     "name": "xtile.dot_scaled",
     "summary": "dot_scaled",
     "description": "$result = matrix_multiply(scale($lhs, $lhs_scale), scale($rhs, $rhs_scale)).\n        Where scale(x, s) is a function that applies the scale per block following microscaling spec.",
@@ -142229,6 +142281,20 @@
     "assemblyFormat": "$source `into` $destination `[` $offsets `]` $full_tile_shape $strides\n    `:` type($source) `->` type($destination) attr-dict"
   },
   {
+    "name": "xtile.kernel_epoch",
+    "summary": "Returns the launch epoch of this program (starts at 1).",
+    "description": "Reads this program's local epoch counter, advances it for the next launch,\n    and returns the first signal value for this launch (`counter + 1`).\n\n    The counter lives in a dedicated tail slot of this rank's signal buffer at\n    `signal_buffers[rank][num_blocks * world_size + pid]`, after the\n    `num_blocks * world_size` barrier slots, so peer GPU barriers never\n    overwrite it. Each launch sees larger values starting from 1.\n\n    Emitted once in the kernel prologue, so it must sit directly in the\n    entry function and use that function's signal buffer, rank, and pid.\n\n    It loads a pointer from `signal_buffers` and reads/updates the counter it\n    points to, so both read and write effects are put on the op rather than\n    on the operand.\n\n    Example (2 GPUs):\n\n    ```mlir\n    %epoch = xtile.kernel_epoch %signal, %rank, %pid : memref<2xi64>\n    ```",
+    "operands": [
+      { "name": "signal_buffers", "type": "MemRefRankOf<[I64], [1]>" },
+      { "name": "rank", "type": "Index" },
+      { "name": "pid", "type": "Index" }
+    ],
+    "results": [
+      { "name": "epoch", "type": "Index" }
+    ],
+    "assemblyFormat": "$signal_buffers `,` $rank `,` $pid attr-dict `:` type($signal_buffers)"
+  },
+  {
     "name": "xtile.mask",
     "summary": "Mask the values of a tensor.",
     "description": "Masks out the values of the input tensor that are outside the range of the\n    given mask upper bound. Masked values are set to the provided value.",
@@ -142259,6 +142325,21 @@
       { "name": "result", "type": "AnyMemRef" }
     ],
     "assemblyFormat": "$source `:` type($source) `->` type($result) attr-dict"
+  },
+  {
+    "name": "xtile.phase",
+    "summary": "One phase of a kernel that runs in stages.",
+    "description": "Holds the ops of one phase of a staged kernel. Phases pass data to each\n    other only through memory. An `xtile.barrier` goes between two phases when\n    the later one reads what the earlier one wrote on a peer GPU; it orders\n    memory only between the programs synced by its `barrier_mode`.\n\n    Only programs with a pid in `[pid_offset, pid_offset + num_pids)` run the\n    body. The block argument is the phase-local pid, `pid - pid_offset`. For\n    example, with `pid_offset = 8` and `num_pids = 4`, pids in `[8, 12)` run\n    with local pids in `[0, 4)` (e.g., pid `10` gets local pid `2`), while\n    pids in `[0, 8)` and `[12, grid_size)` skip it.\n\n    The body may use values defined above it (buffers, rank, epoch), but it\n    should use the block argument instead of the entry function's pid. Phases\n    sit directly in the entry function, so they never nest. Lowering always\n    inlines the body.\n\n    `output_tiles` (one tile per root) and `num_tiles_per_pid` (tiles per pid\n    in this phase) record the tiling of a tiled phase; both are omitted on\n    barrier phases.\n\n    Example:\n\n    ```mlir\n    xtile.phase <pid_offset = 0, num_pids = 4, output_tiles = [array<i64: 16>], num_tiles_per_pid = 2> {\n    ^bb0(%local_pid: index):\n      ...\n    }\n    ```",
+    "attributes": [
+      { "name": "pid_offset", "type": "ConfinedAttr<I64Attr, [IntNonNegative]>" },
+      { "name": "num_pids", "type": "ConfinedAttr<I64Attr, [IntPositive]>" },
+      { "name": "output_tiles", "type": "OptionalAttr<TypedArrayAttrBase<DenseI64ArrayAttr, list of tile sizes, one per root>>" },
+      { "name": "num_tiles_per_pid", "type": "OptionalAttr<ConfinedAttr<I64Attr, [ IntPositive ]>>" }
+    ],
+    "regions": [
+      { "name": "region", "type": "SizedRegion<1>" }
+    ],
+    "assemblyFormat": "prop-dict $region attr-dict"
   },
   {
     "name": "xtile.reduce_scatter",
