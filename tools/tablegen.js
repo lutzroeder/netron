@@ -1682,9 +1682,8 @@ tablegen.Reader = class {
                     const namedArg = templateArgs.find((arg) => arg.name === param.name);
                     if (namedArg) {
                         boundValue = namedArg.value;
-                    } else if (i < templateArgs.length) {
-                        const arg = templateArgs[i];
-                        boundValue = arg.name ? arg.value : arg;
+                    } else if (i < templateArgs.length && !templateArgs[i].name) {
+                        boundValue = templateArgs[i];
                     } else if (param.defaultValue) {
                         boundValue = param.defaultValue;
                     }
@@ -1727,10 +1726,8 @@ tablegen.Reader = class {
                     const namedArg = templateArgs.find((arg) => arg.name === param.name);
                     if (namedArg) {
                         boundValue = namedArg.value;
-                    } else if (i < templateArgs.length) {
-                        // Positional argument - use if it's not a named arg for another param
-                        const arg = templateArgs[i];
-                        boundValue = arg.name ? arg.value : arg;
+                    } else if (i < templateArgs.length && !templateArgs[i].name) {
+                        boundValue = templateArgs[i];
                     } else if (param.defaultValue) {
                         boundValue = param.defaultValue;
                     }
