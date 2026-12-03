@@ -120,7 +120,7 @@ gguf.Graph = class {
         };
         const head = new Map();
         for (const layer of graph.layers) {
-            if (graph.type === 'clef' && /^(decision\.|dec\.|token_types$|output$)/.test(layer.name || '')) {
+            if ((graph.type === 'clef' || graph.type === 'clef-omni') && /^(decision\.|dec\.|token_types$|output$)/.test(layer.name || '')) {
                 head.set(layer.name, layer);
                 continue;
             }
@@ -207,7 +207,8 @@ gguf.Graph = class {
                         }
                         moeOut = applyComponent('ffn_post_norm_2', moeOut);
                         if (has('ffn_up_shexp')) {
-                            const sharedOut = buildLinearFfn(input, 'ffn_gate_shexp', 'ffn_up_shexp', 'ffn_down_shexp');
+                            let sharedOut = buildLinearFfn(input, 'ffn_gate_shexp', 'ffn_up_shexp', 'ffn_down_shexp');
+                            sharedOut = applyComponent('ffn_post_norm_1', sharedOut);
                             const sum = newValue();
                             addOp('ADD', [moeOut, sharedOut], sum);
                             // Raon reasoning-effort steering vector added to the MoE output
@@ -364,7 +365,7 @@ gguf.Graph = class {
                         preAdd1 = pn;
                     }
                     const r1 = newValue();
-                    addOp('ADD', [preAdd1, attnResidual], r1);
+                    addOp('ADD', [preAdd1, applyComponent('attn_resid_scale', attnResidual)], r1);
                     cur = r1;
                     const ffnMix = applyComponent('ffn_res_score', cur);
                     const ffnInput = applyComponent('loop_ffn_ctrl', ffnMix);
@@ -380,7 +381,7 @@ gguf.Graph = class {
                         preAdd2 = pn;
                     }
                     const r2 = newValue();
-                    addOp('ADD', [preAdd2, ffnResidual], r2);
+                    addOp('ADD', [preAdd2, applyComponent('ffn_resid_scale', ffnResidual)], r2);
                     let final = r2;
                     if (has('inp_gate') && has('proj') && has('post_norm')) {
                         const peIn = final;
@@ -1122,7 +1123,11 @@ gguf.Context = class {
                             this._classifierRules.push({ pattern: `${sectionPrefix}attn_qkv`, group: attention.name });
                             continue;
                         }
-                        this._blockTypes.set(block.name, block);
+                        if (classify) {
+                            this._blockTypes.set(`${sectionPrefix}${block.name}`, block);
+                        } else {
+                            this._blockTypes.set(block.name, block);
+                        }
                         if (block.tensors) {
                             for (const tensor of block.tensors) {
                                 this._blockTypes.set(tensor, block);
@@ -1276,7 +1281,7 @@ gguf.Context = class {
                     claimed.add(fullName);
                 }
                 if (weights.size > 0) {
-                    const resolved = resolveBlock(group, index);
+                    const resolved = resolveBlock(`${sectionPrefix}${group}`, index);
                     blockLayers.push({ name: group, type: resolved.type, category: resolved.category, weights, metadata: resolved.metadata, residual: resolved.residual, layers: [] });
                 }
             }

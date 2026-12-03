@@ -5564,5 +5564,83 @@
         { "name": "output", "type": "MUL_MAT" }
       ]
     }
+  },
+  {
+    "name": "clef-omni",
+    "graph": {
+      "input": [
+        { "name": "token_embd", "type": "EMBEDDING", "category": "Transform" },
+        { "name": "token_types", "type": "EMBEDDING", "category": "Transform" },
+        { "name": "decision.hidden_norm", "type": "LAYER_NORM", "category": "Normalization" },
+        { "name": "decision.proj_memory", "type": "MUL_MAT" },
+        { "name": "decision.proj_question", "type": "MUL_MAT" },
+        { "name": "decision.proj_option_question", "type": "MUL_MAT" },
+        { "name": "decision.proj_global", "type": "MUL_MAT" },
+        { "name": "decision.proj_option_context", "type": "MUL_MAT" },
+        { "name": "decision.proj_option_lexical", "type": "MUL_MAT" },
+        { "name": "decision.option_summary_norm", "type": "LAYER_NORM", "category": "Normalization" },
+        { "name": "decision.field_norm", "type": "LAYER_NORM", "category": "Normalization" },
+        { "name": "decision.option_norm", "type": "LAYER_NORM", "category": "Normalization" },
+        { "name": "decision.scales", "type": "MUL" },
+        { "name": "decision.scorer", "type": "MUL_MAT" },
+        { "name": "decision.scorer_out", "type": "MUL_MAT" }
+      ],
+      "blocks": [
+        { "name": "attn_norm", "type": "RMS_NORM", "category": "Normalization", "tensors": ["attn_norm", "attn_q_norm", "attn_k_norm"] },
+        { "name": "attention", "type": "MULTI_HEAD_ATTENTION", "category": "Attention", "tensors": ["attn_q", "attn_k", "attn_v", "attn_output"] },
+        { "name": "ffn_norm", "type": "RMS_NORM", "category": "Normalization" },
+        { "name": "ffn_gate_inp", "type": "MUL_MAT" },
+        { "name": "ffn_gate_exps", "type": "MUL_MAT_ID" },
+        { "name": "ffn_up_exps", "type": "MUL_MAT_ID" },
+        { "name": "ffn_down_exps", "type": "MUL_MAT_ID" },
+        { "name": "attn_qkv" }
+      ],
+      "output": [
+        { "name": "output_norm", "type": "RMS_NORM", "category": "Normalization" },
+        { "name": "output", "type": "MUL_MAT" }
+      ],
+      "decoder": {
+        "blocks": [
+          { "name": "attn_norm", "type": "LAYER_NORM", "category": "Normalization" },
+          { "name": "attention", "type": "MULTI_HEAD_ATTENTION", "category": "Attention", "tensors": ["dec.attn_q", "dec.attn_k", "dec.attn_v", "dec.attn_o"] },
+          { "name": "cross_attn_norm", "type": "LAYER_NORM", "category": "Normalization" },
+          { "name": "cross_attention", "type": "CROSS_ATTENTION", "category": "Attention", "tensors": ["dec.cross_attn_q", "dec.cross_attn_k", "dec.cross_attn_v", "dec.cross_attn_o", "dec.cross_attn_norm_kv"] },
+          { "name": "ffn_norm", "type": "LAYER_NORM", "category": "Normalization" },
+          { "name": "ffn_up", "type": "MUL_MAT" },
+          { "name": "ffn_down", "type": "MUL_MAT" }
+        ]
+      }
+    }
+  },
+  {
+    "name": "ergo",
+    "graph": {
+      "input": [
+        { "name": "token_embd", "type": "EMBEDDING", "category": "Transform" }
+      ],
+      "blocks": [
+        { "name": "attn_norm", "type": "RMS_NORM", "category": "Normalization", "tensors": ["attn_norm", "attn_q_norm", "attn_k_norm"] },
+        { "name": "attention", "type": "MULTI_HEAD_ATTENTION", "category": "Attention", "tensors": ["attn_qkv", "attn_output"], "position_encoding": "rope", "has_qk_norm": true },
+        { "name": "attn_post_norm", "type": "RMS_NORM", "category": "Normalization", "tensors": ["post_attention_norm"] },
+        { "name": "attn_resid_scale", "type": "MUL" },
+        { "name": "ffn_norm", "type": "RMS_NORM", "category": "Normalization" },
+        { "name": "ffn_up", "type": "MUL_MAT" },
+        { "name": "ffn_down", "type": "MUL_MAT" },
+        { "name": "ffn_gate_inp", "type": "MUL_MAT" },
+        { "name": "exp_probs_b", "type": "ADD" },
+        { "name": "ffn_up_exps", "type": "MUL_MAT_ID" },
+        { "name": "ffn_down_exps", "type": "MUL_MAT_ID" },
+        { "name": "ffn_post_norm_2", "type": "RMS_NORM", "category": "Normalization", "tensors": ["ffn_post_exp_norm"] },
+        { "name": "ffn_up_shexp", "type": "MUL_MAT" },
+        { "name": "ffn_down_shexp", "type": "MUL_MAT" },
+        { "name": "ffn_post_norm_1", "type": "RMS_NORM", "category": "Normalization", "tensors": ["ffn_post_shexp_norm"] },
+        { "name": "ffn_post_norm", "type": "RMS_NORM", "category": "Normalization", "tensors": ["post_ffw_norm"] },
+        { "name": "ffn_resid_scale", "type": "MUL" }
+      ],
+      "output": [
+        { "name": "output_norm", "type": "RMS_NORM", "category": "Normalization" },
+        { "name": "output", "type": "MUL_MAT" }
+      ]
+    }
   }
 ]
