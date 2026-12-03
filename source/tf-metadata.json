@@ -3873,6 +3873,31 @@
         "type": "boolean",
         "description": "input with a large size (i.e., larger than the largest value of\n`allowed_batch_sizes`) will be splitted into multiple batches with batch size.",
         "default": false
+      },
+      {
+        "name": "enable_priority_aware_batch_scheduler",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "name": "enable_priority_aware_batch_scheduler_resplit",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "name": "per_criticality_batch_timeout_micros",
+        "type": "int64[]",
+        "default": []
+      },
+      {
+        "name": "enable_batching_task_lazy_cancellation",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "name": "num_warmup_batch_threads",
+        "type": "int64",
+        "default": 0
       }
     ],
     "inputs": [
@@ -13764,6 +13789,42 @@
     ]
   },
   {
+    "name": "DecodeJxl",
+    "summary": "Decode a JPEG XL encoded image to a uint8 or uint16 tensor.",
+    "description": "The attr `channels` indicates the desired number of color channels for the\ndecoded image.\n\nAccepted values are:\n\n*   0: Use the number of channels in the JPEG XL encoded image.\n*   1: output a grayscale image.\n*   3: output an RGB image.\n*   4: output an RGBA image.\n\nThe number of channels must match that of the underlying file.",
+    "attributes": [
+      {
+        "name": "channels",
+        "type": "int64",
+        "description": "Number of color channels for the decoded image.",
+        "default": 0
+      },
+      {
+        "name": "dtype",
+        "type": "type",
+        "description": "The desired DType of the returned `Tensor`. uint8 or uint16. Must be one of the following: `uint8`, `uint16`.",
+        "default": {
+          "type": "type",
+          "value": 4
+        }
+      }
+    ],
+    "inputs": [
+      {
+        "name": "contents",
+        "description": "0-D.  The JPEG XL encoded image.",
+        "type": 7
+      }
+    ],
+    "outputs": [
+      {
+        "name": "image",
+        "description": "3-D with shape `[height, width, channels]`.",
+        "typeAttr": "dtype"
+      }
+    ]
+  },
+  {
     "name": "DecodePaddedRaw",
     "summary": "Reinterpret the bytes of a string as a vector of numbers.",
     "attributes": [
@@ -15972,6 +16033,48 @@
       {
         "name": "contents",
         "description": "0-D. JPEG-encoded image.",
+        "type": 7
+      }
+    ]
+  },
+  {
+    "name": "EncodeJxl",
+    "summary": "JPEG XL-encode an image.",
+    "description": "`image` is a rank-N uint8 or uint16 Tensor of shape `batch_dims + [height, width, channels]`\nwhere `channels` is:\n\n*   1: for grayscale.\n*   3: for RGB.\n*   4: for RGBA.\n\n`quality` is mapped internally to a Butteraugli distance, using the same\nmapping as `cjxl -q`: 100.0 maps to distance 0.0 (lossless modular encoding),\n95.0 maps to distance 0.5 (default lossy VarDCT encoding), 90.0 maps to\ndistance 1.0, and 0.0 maps to distance 25.0. Note that quality factors are not\ncomparable across codecs; a given `quality` will not produce the same file size\nor visual quality as the same value passed to `tf.io.encode_jpeg`.",
+    "attributes": [
+      {
+        "name": "quality",
+        "type": "float32",
+        "description": "JPEG-style quality factor in [0.0, 100.0]. Defaults to 95.0 to match\n`encode_jpeg`. 100.0 encodes losslessly, 90.0 is visually lossless, and lower\nvalues compress more.",
+        "default": 95
+      },
+      {
+        "name": "effort",
+        "type": "int64",
+        "description": "Effort level from 1 (fastest) to 9 (slowest/best compression).",
+        "default": 7
+      },
+      {
+        "name": "T",
+        "type": "type",
+        "description": "Must be one of the following: `uint8`, `uint16`.",
+        "default": {
+          "type": "type",
+          "value": 4
+        }
+      }
+    ],
+    "inputs": [
+      {
+        "name": "image",
+        "description": "Images to encode. Rank N >= 3 with shape `batch_dims + [height, width, channels]`.",
+        "typeAttr": "T"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "contents",
+        "description": "0-D or higher depending on input batch dimensions. JPEG XL-encoded image(s).",
         "type": 7
       }
     ]
@@ -61963,21 +62066,6 @@
     ]
   },
   {
-    "name": "TpuHandleToProtoKey",
-    "inputs": [
-      {
-        "name": "uid",
-        "type": 9
-      }
-    ],
-    "outputs": [
-      {
-        "name": "proto_keys",
-        "type": 7
-      }
-    ]
-  },
-  {
     "name": "Transpose",
     "category": "Transform",
     "summary": "Shuffle dimensions of x according to a permutation.",
@@ -67462,6 +67550,207 @@
     "outputs": [
       {
         "name": "updated_embedding_table",
+        "type": 1
+      }
+    ]
+  },
+  {
+    "name": "XlaSparseDenseMatmulPositionalWeightedGradWithAdagradAndCsrInput",
+    "attributes": [
+      {
+        "name": "clip_weight_min",
+        "type": "float32",
+        "default": "-NaN"
+      },
+      {
+        "name": "clip_weight_max",
+        "type": "float32",
+        "default": "NaN"
+      },
+      {
+        "name": "num_weights",
+        "type": "int64",
+        "minimum": 0
+      },
+      {
+        "name": "N",
+        "type": "int64",
+        "minimum": 1
+      },
+      {
+        "name": "M",
+        "type": "int64",
+        "minimum": 0
+      },
+      {
+        "name": "custom_computation",
+        "type": "function"
+      },
+      {
+        "name": "quantization_config_low",
+        "type": "float32"
+      },
+      {
+        "name": "quantization_config_high",
+        "type": "float32"
+      },
+      {
+        "name": "quantization_config_num_buckets",
+        "type": "int64",
+        "minimum": 0
+      },
+      {
+        "name": "table_name",
+        "type": "string"
+      },
+      {
+        "name": "num_sparsecores_per_device",
+        "type": "int64",
+        "default": -1
+      }
+    ],
+    "inputs": [
+      {
+        "name": "row_pointers",
+        "type": 3
+      },
+      {
+        "name": "sorted_sample_ids",
+        "type": 3
+      },
+      {
+        "name": "sorted_token_ids",
+        "type": 3
+      },
+      {
+        "name": "sorted_pos_ids",
+        "type": 3
+      },
+      {
+        "name": "activation_gradients",
+        "type": 1
+      },
+      {
+        "name": "preserved_received_unique_vectors",
+        "type": 1
+      },
+      {
+        "name": "preserved_weights",
+        "type": 1
+      },
+      {
+        "name": "embedding_table",
+        "type": 1
+      },
+      {
+        "name": "embedding_table_accumulator",
+        "type": 1
+      },
+      {
+        "name": "embedding_table_learning_rate",
+        "type": 1
+      },
+      {
+        "name": "weights",
+        "numberAttr": "N",
+        "type": 1
+      },
+      {
+        "name": "hyperparameters",
+        "numberAttr": "M",
+        "type": 1
+      }
+    ],
+    "outputs": [
+      {
+        "name": "updated_embedding_table",
+        "type": 1
+      },
+      {
+        "name": "updated_embedding_table_accumulator",
+        "type": 1
+      },
+      {
+        "name": "updated_weights",
+        "numberAttr": "N",
+        "type": 1
+      }
+    ]
+  },
+  {
+    "name": "XlaSparseDenseMatmulPositionalWeightedWithCsrInput",
+    "attributes": [
+      {
+        "name": "input_size",
+        "type": "int64",
+        "minimum": 0
+      },
+      {
+        "name": "num_weights",
+        "type": "int64",
+        "minimum": 0
+      },
+      {
+        "name": "num_logical_devices",
+        "type": "int64",
+        "minimum": 0
+      },
+      {
+        "name": "quantization_config_low",
+        "type": "float32"
+      },
+      {
+        "name": "quantization_config_high",
+        "type": "float32"
+      },
+      {
+        "name": "quantization_config_num_buckets",
+        "type": "int64",
+        "minimum": 0
+      },
+      {
+        "name": "table_name",
+        "type": "string"
+      },
+      {
+        "name": "num_sparsecores_per_device",
+        "type": "int64",
+        "default": -1
+      }
+    ],
+    "inputs": [
+      {
+        "name": "row_pointers",
+        "type": 3
+      },
+      {
+        "name": "sorted_sample_ids",
+        "type": 3
+      },
+      {
+        "name": "sorted_token_ids",
+        "type": 3
+      },
+      {
+        "name": "sorted_pos_ids",
+        "type": 3
+      },
+      {
+        "name": "embedding_table",
+        "type": 1
+      },
+      {
+        "name": "weights",
+        "type": 1
+      }
+    ],
+    "outputs": [
+      {
+        "name": "activations",
+        "type": 1
+      },
+      {
+        "name": "preserved_received_unique_vectors",
         "type": 1
       }
     ]
