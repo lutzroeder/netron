@@ -8353,7 +8353,7 @@
         "type": "int64",
         "required": false,
         "default": 1,
-        "description": "If 1, returns a window to be used as periodic function. If 0, return a symmetric window. When 'periodic' is specified, hann computes a window of length size + 1 and returns the first size points. The default value is 1. "
+        "description": "If 1, returns a periodic window of length size, equivalent to the first size elements of a symmetric window of length size + 1. If 0, returns a symmetric window of length size. The default value is 1."
       }
     ],
     "inputs": [
@@ -29695,7 +29695,7 @@
         "type": "int64",
         "required": false,
         "default": 1,
-        "description": "If 1, returns a window to be used as periodic function. If 0, return a symmetric window. When 'periodic' is specified, hann computes a window of length size + 1 and returns the first size points. The default value is 1. "
+        "description": "If 1, returns a periodic window of length size, equivalent to the first size elements of a symmetric window of length size + 1. If 0, returns a symmetric window of length size. The default value is 1."
       }
     ],
     "inputs": [
@@ -29746,8 +29746,112 @@
     ],
     "examples": [
       {
+        "summary": "alpha_beta",
+        "code": "# Test custom coefficients\nnode = onnx.helper.make_node(\n    \"HammingWindow\", inputs=[\"x\"], outputs=[\"y\"], alpha=0.5, beta=0.5\n)\nsize = np.int32(10)\ny = 0.5 - 0.5 * np.cos(\n    2 * np.pi * np.arange(0, size, 1, dtype=np.float32) / size\n)\nexpect(\n    node,\n    inputs=[size],\n    outputs=[y.astype(np.float32)],\n    name=\"test_hammingwindow_alpha_beta\",\n)"
+      },
+      {
         "summary": "hammingwindow",
-        "code": "# Test periodic window\nnode = onnx.helper.make_node(\n    \"HammingWindow\",\n    inputs=[\"x\"],\n    outputs=[\"y\"],\n)\nsize = np.int32(10)\na0 = 25 / 46\na1 = 1 - a0\ny = a0 - a1 * np.cos(2 * np.pi * np.arange(0, size, 1, dtype=np.float32) / size)\nexpect(\n    node,\n    inputs=[size],\n    outputs=[y.astype(np.float32)],\n    name=\"test_hammingwindow\",\n)\n\n# Test symmetric window\nnode = onnx.helper.make_node(\n    \"HammingWindow\", inputs=[\"x\"], outputs=[\"y\"], periodic=0\n)\nsize = np.int32(10)\na0 = 25 / 46\na1 = 1 - a0\ny = a0 - a1 * np.cos(\n    2 * np.pi * np.arange(0, size, 1, dtype=np.float32) / (size - 1)\n)\nexpect(\n    node,\n    inputs=[size],\n    outputs=[y.astype(np.float32)],\n    name=\"test_hammingwindow_symmetric\",\n)"
+        "code": "# Test periodic window\nnode = onnx.helper.make_node(\n    \"HammingWindow\",\n    inputs=[\"x\"],\n    outputs=[\"y\"],\n)\nsize = np.int32(10)\na0 = 0.54\na1 = 0.46\ny = a0 - a1 * np.cos(2 * np.pi * np.arange(0, size, 1, dtype=np.float32) / size)\nexpect(\n    node,\n    inputs=[size],\n    outputs=[y.astype(np.float32)],\n    name=\"test_hammingwindow\",\n)\n\n# Test symmetric window\nnode = onnx.helper.make_node(\n    \"HammingWindow\", inputs=[\"x\"], outputs=[\"y\"], periodic=0\n)\nsize = np.int32(10)\na0 = 0.54\na1 = 0.46\ny = a0 - a1 * np.cos(\n    2 * np.pi * np.arange(0, size, 1, dtype=np.float32) / (size - 1)\n)\nexpect(\n    node,\n    inputs=[size],\n    outputs=[y.astype(np.float32)],\n    name=\"test_hammingwindow_symmetric\",\n)"
+      },
+      {
+        "summary": "v17",
+        "code": "# Keep the legacy coefficients covered independently of the latest schema.\nfor periodic in (0, 1):\n    node = onnx.helper.make_node(\n        \"HammingWindow\", [\"x\"], [\"y\"], periodic=periodic\n    )\n    size = np.int32(10)\n    denominator = size if periodic else size - 1\n    y = 25 / 46 - (21 / 46) * np.cos(\n        2 * np.pi * np.arange(size, dtype=np.float32) / denominator\n    )\n    expect(\n        node,\n        inputs=[size],\n        outputs=[y.astype(np.float32)],\n        name=f\"test_hammingwindow_v17_periodic_{periodic}\",\n        opset_imports=[onnx.helper.make_opsetid(\"\", 17)],\n    )"
+      }
+    ]
+  },
+  {
+    "name": "HammingWindow",
+    "module": "ai.onnx",
+    "version": 29,
+    "description": "Generates a one-dimensional Hamming window of length `N`, where `N` is the\npositive integer specified by the scalar input `size`.\n\nFor each integer index `n` with `0 <= n < N`, the window value is\n\n```\nw[n] = alpha - beta * cos(2 * pi * n / D)\n```\n\nwhere `D = N` when `periodic = 1`, and `D = N - 1` when `periodic = 0`.\nA periodic window is equivalent to the first `N` elements of a symmetric window\nof length `N + 1`.\n\nThe window values are cast to `output_datatype`. The output tensor has shape `[N]`.\n\nThe default coefficients `alpha = 0.54` and `beta = 0.46` follow equation (30b),\nSection V-D of [Harris (1978)](https://ieeexplore.ieee.org/document/1455106).\nSetting `alpha = 25/46` and `beta = 21/46` gives the coefficients used by\nHammingWindow-17.\n",
+    "attributes": [
+      {
+        "name": "alpha",
+        "type": "float32",
+        "required": false,
+        "default": 0.5400000214576721,
+        "description": "The constant coefficient `alpha` of the window. The default value is 0.54."
+      },
+      {
+        "name": "beta",
+        "type": "float32",
+        "required": false,
+        "default": 0.46000000834465027,
+        "description": "The cosine coefficient `beta` of the window. The default value is 0.46."
+      },
+      {
+        "name": "output_datatype",
+        "type": "int64",
+        "required": false,
+        "default": 1,
+        "description": "The data type of the output tensor. Strictly must be one of the values from DataType enum in TensorProto whose values correspond to T2. The default value is 1 = FLOAT. "
+      },
+      {
+        "name": "periodic",
+        "type": "int64",
+        "required": false,
+        "default": 1,
+        "description": "If 1, returns a periodic window of length size, equivalent to the first size elements of a symmetric window of length size + 1. If 0, returns a symmetric window of length size. The default value is 1."
+      }
+    ],
+    "inputs": [
+      {
+        "name": "size",
+        "type": "T1",
+        "description": "A scalar value indicating the length of the window."
+      }
+    ],
+    "min_input": 1,
+    "max_input": 1,
+    "outputs": [
+      {
+        "name": "output",
+        "type": "T2",
+        "description": "A Hamming window with length: size. The output has the shape: [size]."
+      }
+    ],
+    "min_output": 1,
+    "max_output": 1,
+    "type_constraints": [
+      {
+        "description": "Constrain the input size to int32_t or int64_t.",
+        "type_param_str": "T1",
+        "allowed_type_strs": [
+          "tensor(int32)",
+          "tensor(int64)"
+        ]
+      },
+      {
+        "description": "Constrain output types to numeric tensors.",
+        "type_param_str": "T2",
+        "allowed_type_strs": [
+          "tensor(uint8)",
+          "tensor(uint16)",
+          "tensor(uint32)",
+          "tensor(uint64)",
+          "tensor(int8)",
+          "tensor(int16)",
+          "tensor(int32)",
+          "tensor(int64)",
+          "tensor(float16)",
+          "tensor(float)",
+          "tensor(double)",
+          "tensor(bfloat16)"
+        ]
+      }
+    ],
+    "examples": [
+      {
+        "summary": "alpha_beta",
+        "code": "# Test custom coefficients\nnode = onnx.helper.make_node(\n    \"HammingWindow\", inputs=[\"x\"], outputs=[\"y\"], alpha=0.5, beta=0.5\n)\nsize = np.int32(10)\ny = 0.5 - 0.5 * np.cos(\n    2 * np.pi * np.arange(0, size, 1, dtype=np.float32) / size\n)\nexpect(\n    node,\n    inputs=[size],\n    outputs=[y.astype(np.float32)],\n    name=\"test_hammingwindow_alpha_beta\",\n)"
+      },
+      {
+        "summary": "hammingwindow",
+        "code": "# Test periodic window\nnode = onnx.helper.make_node(\n    \"HammingWindow\",\n    inputs=[\"x\"],\n    outputs=[\"y\"],\n)\nsize = np.int32(10)\na0 = 0.54\na1 = 0.46\ny = a0 - a1 * np.cos(2 * np.pi * np.arange(0, size, 1, dtype=np.float32) / size)\nexpect(\n    node,\n    inputs=[size],\n    outputs=[y.astype(np.float32)],\n    name=\"test_hammingwindow\",\n)\n\n# Test symmetric window\nnode = onnx.helper.make_node(\n    \"HammingWindow\", inputs=[\"x\"], outputs=[\"y\"], periodic=0\n)\nsize = np.int32(10)\na0 = 0.54\na1 = 0.46\ny = a0 - a1 * np.cos(\n    2 * np.pi * np.arange(0, size, 1, dtype=np.float32) / (size - 1)\n)\nexpect(\n    node,\n    inputs=[size],\n    outputs=[y.astype(np.float32)],\n    name=\"test_hammingwindow_symmetric\",\n)"
+      },
+      {
+        "summary": "v17",
+        "code": "# Keep the legacy coefficients covered independently of the latest schema.\nfor periodic in (0, 1):\n    node = onnx.helper.make_node(\n        \"HammingWindow\", [\"x\"], [\"y\"], periodic=periodic\n    )\n    size = np.int32(10)\n    denominator = size if periodic else size - 1\n    y = 25 / 46 - (21 / 46) * np.cos(\n        2 * np.pi * np.arange(size, dtype=np.float32) / denominator\n    )\n    expect(\n        node,\n        inputs=[size],\n        outputs=[y.astype(np.float32)],\n        name=f\"test_hammingwindow_v17_periodic_{periodic}\",\n        opset_imports=[onnx.helper.make_opsetid(\"\", 17)],\n    )"
       }
     ]
   },
@@ -29769,7 +29873,7 @@
         "type": "int64",
         "required": false,
         "default": 1,
-        "description": "If 1, returns a window to be used as periodic function. If 0, return a symmetric window. When 'periodic' is specified, hann computes a window of length size + 1 and returns the first size points. The default value is 1. "
+        "description": "If 1, returns a periodic window of length size, equivalent to the first size elements of a symmetric window of length size + 1. If 0, returns a symmetric window of length size. The default value is 1."
       }
     ],
     "inputs": [
