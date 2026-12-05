@@ -282,7 +282,7 @@ litert.lm.proto.LlmMetadata.TfLiteModelType = {
 litert.lm.proto.LlmModelType = class LlmModelType {
 
     get model_type() {
-        litert.lm.proto.LlmModelType.model_typeSet = litert.lm.proto.LlmModelType.model_typeSet || new Set(["generic_model", "gemma3n", "function_gemma", "gemma3", "qwen3", "qwen2p5", "gemma4", "fast_vlm", "lfm2", "minicpm5", "minicpmv4"]);
+        litert.lm.proto.LlmModelType.model_typeSet = litert.lm.proto.LlmModelType.model_typeSet || new Set(["generic_model", "gemma3n", "function_gemma", "gemma3", "qwen3", "qwen2p5", "gemma4", "fast_vlm", "lfm2", "minicpm5", "minicpmv4", "qwen4"]);
         return Object.keys(this).find((key) => litert.lm.proto.LlmModelType.model_typeSet.has(key) && this[key] !== null);
     }
 
@@ -324,6 +324,9 @@ litert.lm.proto.LlmModelType = class LlmModelType {
                     break;
                 case 13:
                     message.minicpmv4 = litert.lm.proto.MiniCpmV4.decode(reader, reader.uint32());
+                    break;
+                case 14:
+                    message.qwen4 = litert.lm.proto.Qwen4.decode(reader, reader.uint32());
                     break;
                 default:
                     reader.skipType(tag & 7);
@@ -969,6 +972,52 @@ litert.lm.proto.MiniCpmV4 = class MiniCpmV4 {
         return message;
     }
 };
+
+litert.lm.proto.Qwen4 = class Qwen4 {
+
+    static decode(reader, length) {
+        const message = new litert.lm.proto.Qwen4();
+        const end = length === undefined ? reader.length : reader.position + length;
+        while (reader.position < end) {
+            const tag = reader.uint32();
+            switch (tag >>> 3) {
+                case 1:
+                    message.start_of_image_token = litert.lm.proto.TokenUnion.decode(reader, reader.uint32());
+                    break;
+                case 2:
+                    message.end_of_image_token = litert.lm.proto.TokenUnion.decode(reader, reader.uint32());
+                    break;
+                case 3:
+                    message.patch_width = reader.int32();
+                    break;
+                case 4:
+                    message.patch_height = reader.int32();
+                    break;
+                case 5:
+                    message.max_num_patches = reader.int32();
+                    break;
+                case 6:
+                    message.pooling_kernel_size = reader.int32();
+                    break;
+                case 7:
+                    message.temporal_patch_size = reader.int32();
+                    break;
+                default:
+                    reader.skipType(tag & 7);
+                    break;
+            }
+        }
+        return message;
+    }
+};
+
+litert.lm.proto.Qwen4.prototype.start_of_image_token = null;
+litert.lm.proto.Qwen4.prototype.end_of_image_token = null;
+litert.lm.proto.Qwen4.prototype.patch_width = 0;
+litert.lm.proto.Qwen4.prototype.patch_height = 0;
+litert.lm.proto.Qwen4.prototype.max_num_patches = 0;
+litert.lm.proto.Qwen4.prototype.pooling_kernel_size = 0;
+litert.lm.proto.Qwen4.prototype.temporal_patch_size = 0;
 
 litert.lm.proto.TokenUnion = class TokenUnion {
 
