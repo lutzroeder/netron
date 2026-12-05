@@ -1,0 +1,110 @@
+ir_version: 8
+graph {
+  node {
+    input: "complex64_typed"
+    output: "complex64_typed_out"
+    op_type: "Identity"
+  }
+  node {
+    input: "complex64_raw"
+    output: "complex64_raw_out"
+    op_type: "Identity"
+  }
+  node {
+    input: "complex128_typed"
+    output: "complex128_typed_out"
+    op_type: "Identity"
+  }
+  node {
+    input: "complex128_raw"
+    output: "complex128_raw_out"
+    op_type: "Identity"
+  }
+  name: "complex_initializers"
+  initializer {
+    dims: 2
+    data_type: 14
+    float_data: 1.0
+    float_data: -2.0
+    float_data: -3.0
+    float_data: 4.0
+    name: "complex64_typed"
+  }
+  initializer {
+    dims: 2
+    data_type: 14
+    name: "complex64_raw"
+    raw_data: "\000\000\200?\000\000\000\300\000\000@\300\000\000\200@"
+  }
+  initializer {
+    dims: 2
+    data_type: 15
+    name: "complex128_typed"
+    double_data: 1.5
+    double_data: -2.25
+    double_data: -3.5
+    double_data: 4.75
+  }
+  initializer {
+    dims: 2
+    data_type: 15
+    name: "complex128_raw"
+    raw_data: "\000\000\000\000\000\000\370?\000\000\000\000\000\000\002\300\000\000\000\000\000\000\014\300\000\000\000\000\000\000\023@"
+  }
+  output {
+    name: "complex64_typed_out"
+    type {
+      tensor_type {
+        elem_type: 14
+        shape {
+          dim {
+            dim_value: 2
+          }
+        }
+      }
+    }
+  }
+  output {
+    name: "complex64_raw_out"
+    type {
+      tensor_type {
+        elem_type: 14
+        shape {
+          dim {
+            dim_value: 2
+          }
+        }
+      }
+    }
+  }
+  output {
+    name: "complex128_typed_out"
+    type {
+      tensor_type {
+        elem_type: 15
+        shape {
+          dim {
+            dim_value: 2
+          }
+        }
+      }
+    }
+  }
+  output {
+    name: "complex128_raw_out"
+    type {
+      tensor_type {
+        elem_type: 15
+        shape {
+          dim {
+            dim_value: 2
+          }
+        }
+      }
+    }
+  }
+}
+opset_import {
+  domain: ""
+  version: 18
+}

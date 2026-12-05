@@ -4410,6 +4410,21 @@
     "link":     "https://github.com/lutzroeder/netron/issues/1006"
   },
   {
+    "target":   "test/onnx-complex-data.pbtxt",
+    "format":   "ONNX v8",
+    "assert":   [
+      "model.modules[0].nodes[0].inputs[0].value[0].initializer.values == '0,0,128,63,0,0,0,192,0,0,64,192,0,0,128,64'",
+      "model.modules[0].nodes[0].inputs[0].value[0].initializer.encoding == '<'",
+      "model.modules[0].nodes[1].inputs[0].value[0].initializer.values == '0,0,128,63,0,0,0,192,0,0,64,192,0,0,128,64'",
+      "model.modules[0].nodes[1].inputs[0].value[0].initializer.encoding == '<'",
+      "model.modules[0].nodes[2].inputs[0].value[0].initializer.values == '0,0,0,0,0,0,248,63,0,0,0,0,0,0,2,192,0,0,0,0,0,0,12,192,0,0,0,0,0,0,19,64'",
+      "model.modules[0].nodes[2].inputs[0].value[0].initializer.encoding == '<'",
+      "model.modules[0].nodes[3].inputs[0].value[0].initializer.values == '0,0,0,0,0,0,248,63,0,0,0,0,0,0,2,192,0,0,0,0,0,0,12,192,0,0,0,0,0,0,19,64'",
+      "model.modules[0].nodes[3].inputs[0].value[0].initializer.encoding == '<'"
+    ],
+    "tags":     "validation"
+  },
+  {
     "type":     "onnx",
     "target":   "arcface-resnet100.onnx.zip",
     "source":   "https://github.com/lutzroeder/netron/files/11943519/arcface-resnet100.onnx.zip",
