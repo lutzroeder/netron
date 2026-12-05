@@ -507,7 +507,28 @@ onnx.Tensor = class {
                             this._encoding = '|';
                             break;
                         case onnx.DataType.COMPLEX64:
+                            if (tensor.float_data && tensor.float_data.length > 0) {
+                                const array = tensor.float_data;
+                                const buffer = new Uint8Array(array.length << 2);
+                                const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+                                for (let i = 0; i < array.length; i++) {
+                                    view.setFloat32(i << 2, array[i], true);
+                                }
+                                this._data = buffer;
+                                this._encoding = '<';
+                            }
+                            break;
                         case onnx.DataType.COMPLEX128:
+                            if (tensor.double_data && tensor.double_data.length > 0) {
+                                const array = tensor.double_data;
+                                const buffer = new Uint8Array(array.length << 3);
+                                const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
+                                for (let i = 0; i < array.length; i++) {
+                                    view.setFloat64(i << 3, array[i], true);
+                                }
+                                this._data = buffer;
+                                this._encoding = '<';
+                            }
                             break;
                         case onnx.DataType.FLOAT16:
                         case onnx.DataType.BFLOAT16:
