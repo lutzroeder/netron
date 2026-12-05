@@ -13557,6 +13557,7 @@ _.torch.TorchDialect = class extends _.Dialect {
                     const elseRegion = {};
                     parser.parseOptionalRegion(elseRegion);
                     result.regions.push(elseRegion);
+                    parser.parseOptionalAttrDict(result.attributes);
                 }
             }
         }

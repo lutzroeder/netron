@@ -758,9 +758,9 @@
     "operands": [
       { "name": "asyncOperands", "type": "Variadic<IntOrIndex>" },
       { "name": "waitOperands", "type": "Variadic<IntOrIndex>" },
-      { "name": "numGangs", "type": "Variadic<IntOrIndex>" },
-      { "name": "numWorkers", "type": "Variadic<IntOrIndex>" },
-      { "name": "vectorLength", "type": "Variadic<IntOrIndex>" },
+      { "name": "numGangs", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "numWorkers", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "vectorLength", "type": "Variadic<AnySignlessIntegerOrIndex>" },
       { "name": "ifCond", "type": "Optional<I1>" },
       { "name": "selfCond", "type": "Optional<I1>" },
       { "name": "reductionOperands", "type": "Variadic<OpenACC_AnyPointerOrMappableType>" },
@@ -799,9 +799,9 @@
       { "name": "lowerbound", "type": "Variadic<IntOrIndex>" },
       { "name": "upperbound", "type": "Variadic<IntOrIndex>" },
       { "name": "step", "type": "Variadic<IntOrIndex>" },
-      { "name": "gangOperands", "type": "Variadic<IntOrIndex>" },
-      { "name": "workerNumOperands", "type": "Variadic<IntOrIndex>" },
-      { "name": "vectorOperands", "type": "Variadic<IntOrIndex>" },
+      { "name": "gangOperands", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "workerNumOperands", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "vectorOperands", "type": "Variadic<AnySignlessIntegerOrIndex>" },
       { "name": "tileOperands", "type": "Variadic<IntOrIndex>" },
       { "name": "cacheOperands", "type": "Variadic<OpenACC_AnyPointerOrMappableType>" },
       { "name": "privateOperands", "type": "Variadic<OpenACC_AnyPointerOrMappableType>" },
@@ -932,9 +932,9 @@
     "operands": [
       { "name": "asyncOperands", "type": "Variadic<IntOrIndex>" },
       { "name": "waitOperands", "type": "Variadic<IntOrIndex>" },
-      { "name": "numGangs", "type": "Variadic<IntOrIndex>" },
-      { "name": "numWorkers", "type": "Variadic<IntOrIndex>" },
-      { "name": "vectorLength", "type": "Variadic<IntOrIndex>" },
+      { "name": "numGangs", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "numWorkers", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "vectorLength", "type": "Variadic<AnySignlessIntegerOrIndex>" },
       { "name": "ifCond", "type": "Optional<I1>" },
       { "name": "selfCond", "type": "Optional<I1>" },
       { "name": "reductionOperands", "type": "Variadic<OpenACC_AnyPointerOrMappableType>" },
@@ -65431,6 +65431,14 @@
     ]
   },
   {
+    "name": "test.alloc_buffer",
+    "summary": "An allocation operation other than `memref.alloc`",
+    "results": [
+      { "name": "memref", "type": "AnyMemRef" }
+    ],
+    "assemblyFormat": "attr-dict `:` type($memref)"
+  },
+  {
     "name": "test.alloc_with_multiple_results",
     "results": [
       { "name": "index", "type": "Index" },
@@ -65942,6 +65950,14 @@
     "results": [
       { "name": "res", "type": "AnyType" }
     ]
+  },
+  {
+    "name": "test.dealloc_buffer",
+    "summary": "Frees a buffer of `test.alloc_buffer`",
+    "operands": [
+      { "name": "memref", "type": "AnyMemRef" }
+    ],
+    "assemblyFormat": "$memref attr-dict `:` type($memref)"
   },
   {
     "name": "test.decode_jpeg",
@@ -116417,7 +116433,7 @@
   },
   {
     "name": "transform.structured.pack",
-    "description": "Pack a LinalgOp by applying a data tiling transformation on the op and\n    packing the operands according to the `packed_sizes` specification.\n\n    Iterator dimensions are tiled in their canonical order in the op spec.\n    Operands are packed according to the same canonical order of the op iterator\n    dimensions.\n\n    Specifying a packed size of 0 for an iterator removes it from consideration\n    for packing.\n\n    `linalg.pack` (resp. `linalg.unpack`) operations are inserted for the operands\n    (resp. results) that need to be packed (resp. unpacked) according to the\n    `packed_sizes` specification.\n\n    #### Example\n\n    Consider a `linalg.matmul` with indexing maps:\n    ```\n      //              M   N   K       M   K\n      // affine_map<(d0, d1, d2) -> (d0, d2)>\n      //                              K   N\n      // affine_map<(d0, d1, d2) -> (d2, d1)>\n      //                              M   N\n      // affine_map<(d0, d1, d2) -> (d0, d1)>\n      %0 = linalg.matmul  ins(%A, %B: tensor<?x?xf32>, tensor<?x?xf32>)\n                         outs(    %C: tensor<?x?xf32>)\n    ```\n\n    Specifying packed_sizes [2, 3, 4] results in tiling the iterator dimensions\n    M, N and K, in this order, in both the op and its operands.\n    ```\n      //              M   N   K   m   n   k       M   K   m   k\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d2, d3, d5)>\n      //                                          K   N   n   k\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d2, d1, d4, d5)>\n      //                                          M   N   m   n\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d1, d3, d4)>\n      %0 = linalg.generic_representing_some_higher_d_matmul\n            ins(%A, %B: tensor<?x?x2x4xf32>, tensor<?x?x4x3xf32>)\n           outs(    %C: tensor<?x?x2x3xf32>)\n    ```\n    In particular, note that the second operand `B` has shape `KxNxnxk` (and not\n    `KxNxkxn` as one could expect by looking **only** at the operand).\n\n    Other layouts can be obtained unsurprisingly from this canonical\n    transformation by composing the resulting operation with a\n    `transform.structured.pack_transpose` op.\n    This composition allows separating concerns and composes better compared\n    to adding additional permutation attributes to this transform op.\n\n    #### Return modes\n\n    This operation applies to a single Linalg op, otherwise it fails.\n    This operation may produce a definite failure if the packing fails for any\n    reason.\n\n    The returned handle point to the packed LinalgOp.",
+    "description": "Pack a LinalgOp by applying a data tiling transformation on the op and\n    packing the operands according to the `packed_sizes` specification.\n\n    Iterator dimensions are tiled in their canonical order in the op spec.\n    Operands are packed according to the same canonical order of the op iterator\n    dimensions.\n\n    Specifying a packed size of 0 for an iterator removes it from consideration\n    for packing.\n\n    `linalg.pack` (resp. `linalg.unpack`) operations are inserted for the operands\n    (resp. results) that need to be packed (resp. unpacked) according to the\n    `packed_sizes` specification.\n\n    #### Example\n\n    Consider a `linalg.matmul` with indexing maps:\n    ```\n      //              M   N   K       M   K\n      // affine_map<(d0, d1, d2) -> (d0, d2)>\n      //                              K   N\n      // affine_map<(d0, d1, d2) -> (d2, d1)>\n      //                              M   N\n      // affine_map<(d0, d1, d2) -> (d0, d1)>\n      %0 = linalg.matmul  ins(%A, %B: tensor<?x?xf32>, tensor<?x?xf32>)\n                         outs(    %C: tensor<?x?xf32>)\n    ```\n\n    Specifying packed_sizes [2, 3, 4] results in tiling the iterator dimensions\n    M, N and K, in this order, in both the op and its operands.\n    ```\n      //              M   N   K   m   n   k       M   K   m   k\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d2, d3, d5)>\n      //                                          K   N   n   k\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d2, d1, d4, d5)>\n      //                                          M   N   m   n\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d1, d3, d4)>\n      %0 = linalg.generic_representing_some_higher_d_matmul\n            ins(%A, %B: tensor<?x?x2x4xf32>, tensor<?x?x4x3xf32>)\n           outs(    %C: tensor<?x?x2x3xf32>)\n    ```\n    In particular, note that the second operand `B` has shape `KxNxnxk` (and not\n    `KxNxkxn` as one could expect by looking **only** at the operand).\n\n    Other layouts can be obtained unsurprisingly from this canonical\n    transformation by composing the resulting operation with a\n    `transform.structured.pack_transpose` op.\n    This composition allows separating concerns and composes better compared\n    to adding additional permutation attributes to this transform op.\n\n    #### Operands to pack\n\n    By default all operands are packed. If `operands_to_pack` is present, only\n    the listed operands are packed (inputs followed by outputs, zero based) are packed,\n    so an empty list packs none of them. The other operands keep their in-memory layout.\n    Instead, each packed dimension of size `D` with packed size `t` is reshaped\n    with a `tensor.expand_shape` into two adjacent dimensions `D/t x t`, and an\n    init is collapsed back after the op. These are the same outer and inner\n    dimensions that `linalg.pack` would create. However, unlike for `linalg.pack`,\n    inner and outer dimensions are interleaved (due to the semantics of\n    `tensor.expand_shape`) and no hence data movement is required.\n\n    In the example above, `operands_to_pack = [0, 1]` packs `A` and `B` as\n    before, while `C` is expanded instead:\n    ```\n      //                                          M   m   N   n\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d3, d1, d4)>\n      %C_exp = tensor.expand_shape %C [[0, 1], [2, 3]]\n          : tensor<?x?xf32> into tensor<?x2x?x3xf32>\n    ```\n\n    The packed sizes for unpacked operands may be statically specified.\n    Any static dimension must be a multiple of its packed size:\n    unlike `linalg.pack`, reshape cannot pad.\n    Dynamic dimensions cannot be checked, so they are rejected unless their packed\n    size is 1 or `assume_dynamic_dims_divisible` is set. When set, the payload guarantees\n    that each such dimension is a multiple of its packed size\n    (e.g., after `transform.structured.split`), otherwise, behavior is undefined.\n    The flag does not affect static dimensions. Operands with an encoding cannot be reshaped\n    and are rejected.\n\n    #### Return modes\n\n    This operation applies to a single Linalg op, otherwise it fails.\n    This operation may produce a definite failure if the packing fails for any\n    reason.\n\n    The returned handle point to the packed LinalgOp.",
     "operands": [
       { "name": "target", "type": "TransformHandleTypeInterface" },
       { "name": "packed_sizes", "type": "Variadic<TransformHandleTypeInterface>" }
@@ -116426,9 +116442,11 @@
       { "name": "packed_op", "type": "TransformHandleTypeInterface" }
     ],
     "attributes": [
-      { "name": "static_packed_sizes", "type": "DefaultValuedAttr<DenseI64ArrayAttr, {}>" }
+      { "name": "static_packed_sizes", "type": "DefaultValuedAttr<DenseI64ArrayAttr, {}>" },
+      { "name": "operands_to_pack", "type": "OptionalAttr<DenseI64ArrayAttr>" },
+      { "name": "assume_dynamic_dims_divisible", "type": "UnitAttr" }
     ],
-    "assemblyFormat": "$target\n    `packed_sizes` `=` custom<DynamicIndexList>($packed_sizes,\n                                                $static_packed_sizes) attr-dict\n    `:` functional-type(operands, results)"
+    "assemblyFormat": "$target\n    `packed_sizes` `=` custom<DynamicIndexList>($packed_sizes,\n                                                $static_packed_sizes)\n    (`operands_to_pack` `=` $operands_to_pack^)?\n    (`assume_dynamic_dims_divisible` $assume_dynamic_dims_divisible^)?\n    attr-dict\n    `:` functional-type(operands, results)"
   },
   {
     "name": "transform.structured.pack_greedily",
@@ -118856,7 +118874,7 @@
   {
     "name": "tt.reduce",
     "summary": "Reduction using generic combination algorithm",
-    "description": "The combiner and its callees may contain memory-effect-free operations,\n      `llvm.intr.assume`, `tt.assert`, and `tt.print`.\n      These operations must lower without shared-memory scratch.",
+    "description": "The combiner and its callees may contain memory-effect-free operations,\n      `llvm.intr.assume`, `tt.assert`, and `tt.print`.\n      These operations must lower without shared-memory scratch.\n\n      `in_thread_reduction` selects how register-resident values are combined\n      for each independent result during lowering. `tree` (the default)\n      preserves the target's existing tree-based lowering; `sequential` uses\n      one accumulator chain.",
     "operands": [
       { "name": "srcs", "type": "Variadic<TT_Tensor>" }
     ],
@@ -118864,7 +118882,8 @@
       { "name": "result", "type": "Variadic<TT_Type>" }
     ],
     "attributes": [
-      { "name": "axis", "type": "I32Attr" }
+      { "name": "axis", "type": "I32Attr" },
+      { "name": "in_thread_reduction", "type": "OptionalAttr<TT_InThreadReductionAttr{tree|sequential}>" }
     ],
     "regions": [
       { "name": "combineOp", "type": "SizedRegion<1>" }
@@ -119517,7 +119536,7 @@
   {
     "name": "ttg.thread_handoff",
     "summary": "distribute a scalar at the boundary of a thread region",
-    "description": "The source scalar is available in `source` and is copied to `destination`.\n    Lane and warp coordinates are relative to the enclosing warp-specialized\n    partition; CTA coordinates are relative to the cluster.\n    The destination may only widen the source domain. Lane transfers execute\n    with every lane of the destination warps participating. Cross-warp transfers\n    execute with all lanes and warps in each participating CTA. Cross-CTA\n    transfers broadcast from CTA zero to the full enclosing domain.\n    This operation may synchronize and must not be speculated or eliminated.",
+    "description": "Broadcast a scalar from warp zero to the full enclosing domain. If `source`\n    selects CTA zero, broadcast across the cluster. Otherwise each CTA\n    broadcasts its own value. Warp coordinates are relative to the enclosing\n    warp-specialized partition and CTA coordinates are relative to the cluster.\n    This operation may synchronize and must not be speculated or eliminated.",
     "operands": [
       { "name": "src", "type": "AnyTypeOf<[TT_Int, TT_Float, TT_Ptr]>" }
     ],
@@ -119525,13 +119544,12 @@
       { "name": "result", "type": "AnyTypeOf<[TT_Int, TT_Float, TT_Ptr]>" }
     ],
     "attributes": [
-      { "name": "source", "type": "ThreadDomainAttr" },
-      { "name": "destination", "type": "ThreadDomainAttr" }
+      { "name": "source", "type": "ThreadDomainAttr" }
     ],
     "traits": [
       { "type": "SameOperandsAndResultType" }
     ],
-    "assemblyFormat": "$src $source `->` $destination attr-dict `:` type($src)"
+    "assemblyFormat": "$src $source attr-dict `:` type($src)"
   },
   {
     "name": "ttg.thread_predicate",
@@ -119582,6 +119600,26 @@
     "summary": "implicit terminator from partition regions",
     "description": "The `ttg.warp_return` operation is the implicit terminator that ends the\n    partition regions of a `ttg.warp_specialize` op. It has no operands as these\n    regions cannot return anything.\n\n    TODO: Support returning uniform values from partition regions.",
     "assemblyFormat": "attr-dict"
+  },
+  {
+    "name": "ttg.warp_scope",
+    "summary": "preserve a compiler-generated warp scope during lowering",
+    "description": "All lanes of warp zero in each participating CTA execute the body.\n    Scalar memory accesses elect lane zero and broadcast their results.\n    Entry/exit synchronization remains outside the scope.\n    This wrapper survives control-flow lowering so memory operations can query\n    their enclosing scope, and is inlined after memory operations are lowered.",
+    "results": [
+      { "name": "results", "type": "Variadic<AnyType>" }
+    ],
+    "regions": [
+      { "name": "body", "type": "MinSizedRegion<1>" }
+    ],
+    "assemblyFormat": "(`->` `(` type($results)^ `)`)? $body attr-dict"
+  },
+  {
+    "name": "ttg.warp_scope_yield",
+    "summary": "yield results from a warp scope",
+    "operands": [
+      { "name": "values", "type": "Variadic<AnyType>" }
+    ],
+    "assemblyFormat": "($values^)? attr-dict (`:` type($values)^)?"
   },
   {
     "name": "ttg.warp_specialize",
@@ -119890,6 +119928,11 @@
       { "name": "scratch", "type": "TT_Ptr" }
     ],
     "assemblyFormat": "$scratch attr-dict `:` type($scratch)"
+  },
+  {
+    "name": "tti.experimental_gsan_fence_async_global",
+    "summary": "Copy the generic vector clock into this CTA's async proxy vector clock",
+    "assemblyFormat": "attr-dict"
   },
   {
     "name": "tti.experimental_gsan_grid_dependency_wait",
@@ -126429,7 +126472,7 @@
   {
     "name": "ttng.async_tma_copy_global_to_local",
     "summary": "copy data based on descriptor from global memory to local memory asynchronously",
-    "description": "This operation copies data from global memory to local memory\n    asynchronously. This is analogous to tt.load except the data is copied to\n    local memory pointed to by the memory descriptor instead of to a distributed\n    tensor. The copied data depends on the global memory descriptor pointed to\n    by `desc`.\n\n    The optional `cachePolicy` attribute accepts a generic `tt.cache_policy`\n    or an NVIDIA `ttng.cache_policy` with only an L2 eviction policy. Generic\n    first/last eviction policies apply to all lines (fraction 1.0). An absent\n    policy emits no cache hint. Explicit detailed L2 policies, including\n    `evict_normal`, are preserved. Cache modifiers, L1 policies, L2 prefetch\n    sizes, and volatile accesses are not supported. Hints do not change memory\n    effects or synchronization.\n\n    The tensor mode is determined by the descriptor type:\n    - tt.tensordesc: TILED mode - Regular tiled tensor memory access\n      - See: https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-tiled-mode\n    - ttng.tensordesc_im2col: IM2COL mode - Im2col mode for convolution-friendly access patterns\n      - In IM2COL mode, 'coord' is the coordinate in the input tensor\n        - For example, for a 4D tensor (NHWC), 'coord' is [batch_idx, channel_idx, h, w]\n      - In IM2COL mode, additional `offsets` must be provided (uint16 values)\n        - For 3D tensors (NWC): 1 offset (offset_w)\n        - For 4D tensors (NHWC): 2 offsets (offset_w, offset_h)\n        - For 5D tensors (NDHWC): 3 offsets (offset_w, offset_h, offset_d)\n        - General rule: number of offsets = coord.size() - 2\n      - See: https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-im2col-mode",
+    "description": "This operation copies data from global memory to local memory\n    asynchronously. This is analogous to tt.load except the data is copied to\n    local memory pointed to by the memory descriptor instead of to a distributed\n    tensor. The copied data depends on the global memory descriptor pointed to\n    by `desc`.\n\n    The optional `cachePolicy` attribute accepts a generic `tt.cache_policy`\n    or an NVIDIA `ttng.cache_policy` with only an L2 eviction policy. Generic\n    first/last eviction policies apply to all lines (fraction 1.0). An absent\n    policy emits no cache hint. Explicit detailed L2 policies, including\n    `evict_normal`, are preserved. Cache modifiers, L1 policies, L2 prefetch\n    sizes, and volatile accesses are not supported. Hints do not change memory\n    effects or synchronization.\n\n    The tensor mode is determined by the descriptor type:\n    - tt.tensordesc: TILED mode - Regular tiled tensor memory access\n      - See: https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-tiled-mode\n    - ttng.tensordesc_im2col: IM2COL mode - Im2col mode for convolution-friendly access patterns\n      - In IM2COL mode, 'coord' is the coordinate in the input tensor\n        - For example, for a 4D tensor (NHWC), 'coord' is [batch_idx, channel_idx, h, w]\n      - In IM2COL mode, additional `offsets` must be provided (uint16 values)\n        - For 3D tensors (NWC): 1 offset (offset_w)\n        - For 4D tensors (NHWC): 2 offsets (offset_w, offset_h)\n        - For 5D tensors (NDHWC): 3 offsets (offset_w, offset_h, offset_d)\n        - General rule: number of offsets = coord.size() - 2\n      - See: https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-im2col-mode\n\n    `reportValidity` selects an optional TMA validity-reporting mechanism and\n    does not support two-CTA TMA mode. The conditonal phase in the provided barrier is\n    flipped when the loaded data is deemed to be valid - when a bit pattern encoding an\n    invalid value does not match none of sampled elements in the loaded data.\n    The supported modes inspect:\n    - `per_16B_fp32`: one sampled FP32 element per aligned 16-byte chunk,\n      matching the `-0` bit pattern `0x80000000`.\n    - `per_16B_fp16`: one sampled FP16 element per aligned 16-byte chunk,\n      matching the `-0` bit pattern `0x8000`.\n    - `per_16B_fp8`: one sampled FP8 element per aligned 16-byte chunk,\n      matching `0x80`.\n    - `per_16B_fp4`: one sampled FP4 element per aligned 16-byte chunk,\n      matching `0x8`.\n    - `per_elem_1B`: every byte, matching `0xff`.",
     "operands": [
       { "name": "desc", "type": "TT_AnyTensorDescType" },
       { "name": "coord", "type": "Variadic<I32>" },
@@ -126441,12 +126484,13 @@
     "attributes": [
       { "name": "multicast", "type": "UnitAttr" },
       { "name": "cachePolicy", "type": "OptionalAttr<AnyAttr>" },
-      { "name": "isVolatile", "type": "DefaultValuedAttr<BoolAttr, false>" }
+      { "name": "isVolatile", "type": "DefaultValuedAttr<BoolAttr, false>" },
+      { "name": "reportValidity", "type": "DefaultValuedAttr<TT_ReportValidityAttr{none|per_16B_fp32|per_16B_fp16|per_16B_fp8|per_16B_fp4|per_elem_1B}, triton::ReportValidity::NONE>" }
     ],
     "traits": [
       { "type": "AttrSizedOperandSegments" }
     ],
-    "assemblyFormat": "$desc `[` $coord `]` (`offsets` `=` `[` $offsets^ `]`)? $result `,` $barrier `,` $pred\n    attr-dict `:` qualified(type($desc)) `,` qualified(type($barrier)) `->` qualified(type($result))"
+    "assemblyFormat": "$desc `[` $coord `]` (`offsets` `=` `[` $offsets^ `]`)? $result `,` $barrier `,` $pred\n    oilist(`reportValidity` `=` $reportValidity)\n    attr-dict `:` qualified(type($desc)) `,` qualified(type($barrier)) `->` qualified(type($result))"
   },
   {
     "name": "ttng.async_tma_copy_local_to_global",
@@ -126538,6 +126582,21 @@
     "assemblyFormat": "$alloc `,` $size attr-dict `,` $pred `:` qualified(type($alloc))"
   },
   {
+    "name": "ttng.barrier_test_wait_report",
+    "summary": "test primary mbarrier completion and retrieve its report",
+    "description": "Performs a single non-blocking test of the requested primary mbarrier phase\n    and returns both its completion predicate and report predicate as scalar\n    `i1` values.\n\n    This operation is supported only when `ttg.num-ctas` is 1. Its predicate\n    must be uniform among the participating threads. Completion is reduced\n    across the execution region and is true only when every participating\n    thread observes completion. The report predicate is zero unless completion\n    is true. Participating warps must execute convergently.",
+    "operands": [
+      { "name": "alloc", "type": "TTG_MemDescType" },
+      { "name": "phase", "type": "I32" },
+      { "name": "pred", "type": "Optional<I1>" }
+    ],
+    "results": [
+      { "name": "waitComplete", "type": "I1" },
+      { "name": "reportPredicate", "type": "I1" }
+    ],
+    "assemblyFormat": "$alloc `,` $phase (`,` $pred^)? attr-dict `:` qualified(type($alloc))\n    `->` `(` type($waitComplete) `,` type($reportPredicate) `)`"
+  },
+  {
     "name": "ttng.clc_get_program_id",
     "summary": "Get program ID coordinate from CLC response",
     "description": "Decodes the CLC response to get the program ID coordinate of the\n    canceled cluster. The dim attribute specifies which dimension (0=x, 1=y, 2=z).",
@@ -126612,6 +126671,11 @@
   },
   {
     "name": "ttng.cluster_wait",
+    "assemblyFormat": "attr-dict"
+  },
+  {
+    "name": "ttng.fence_async_global",
+    "summary": "Order generic and async proxy accesses to global memory",
     "assemblyFormat": "attr-dict"
   },
   {
@@ -126881,17 +126945,20 @@
   {
     "name": "ttng.wait_barrier",
     "summary": "wait until the mbarrier phase completes.",
-    "description": "Blocks the program progress until the mbarrier object in `alloc` completes\n    its current phase.\n\n    This lowers a waitloop using PTX instruction\n    mbarrier.try_wait.parity.shared::cta.b64.\n\n    Accepts an optional list of memory dependencies. If present, it is assumed\n    that any of the dependencies may be accessed until the barrier completes.\n\n    The barrier behavior is described here:\n    https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-asynchronous-copy-completion-mechanisms",
+    "description": "Blocks the program progress until the mbarrier object in `alloc` completes\n    the requested phase.\n\n    This lowers a waitloop using PTX instruction\n    mbarrier.try_wait.parity.shared::cta.b64.\n\n    `phase` is the phase/parity value to wait for. `phaseType` selects either\n    the barrier's primary phase or its conditional phase. In particular, the latter\n    is used by TMA report-validity operations.\n\n    Accepts an optional list of memory dependencies. If present, it is assumed\n    that any of the dependencies may be accessed until the barrier completes.\n\n    The barrier behavior is described here:\n    https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-asynchronous-copy-completion-mechanisms",
     "operands": [
       { "name": "alloc", "type": "TTG_MemDescType" },
       { "name": "phase", "type": "I32" },
       { "name": "pred", "type": "Optional<I1>" },
       { "name": "deps", "type": "Variadic<TTG_MemDescType>" }
     ],
+    "attributes": [
+      { "name": "phaseType", "type": "DefaultValuedAttr<TTNG_MBarrierPhaseTypeAttr{primary|conditional}, ::mlir::triton::nvidia_gpu::MBarrierPhaseType::PRIMARY>" }
+    ],
     "traits": [
       { "type": "AttrSizedOperandSegments" }
     ],
-    "assemblyFormat": "$alloc `,` $phase (`,` $pred^)? (`deps` $deps^)?\n    attr-dict `:` qualified(type($alloc)) (`,` type($deps)^)?"
+    "assemblyFormat": "$alloc `,` $phase (`,` $pred^)? (`,` $phaseType^)? (`deps` $deps^)?\n    attr-dict `:` qualified(type($alloc)) (`,` type($deps)^)?"
   },
   {
     "name": "ttng.warp_group_dot",
@@ -142207,7 +142274,7 @@
   {
     "name": "xtile.barrier",
     "summary": "Syncs this program with the matching programs on peer GPUs.",
-    "description": "Signals matching programs on peer GPUs and waits for their signals so\n    earlier writes are visible to peers after the barrier. Mirrors\n    `triton_xla.block_barrier`; `world_size` is the size of `signal_buffers`.\n\n    The signal value is `epoch + barrier_index`, where `epoch` comes from\n    `xtile.kernel_epoch` and each barrier takes the next index (0, 1, ...).\n\n    `barrier_mode` picks the peers (full rules on `triton_xla.block_barrier`):\n    - `symmetric`: `pid` syncs with `pid` on every GPU (`signal_slot` omitted,\n      `signal_stride = 0`).\n    - `consumer_symmetric`, `producer_symmetric`, `pairwise_symmetric`:\n      programs `signal_stride` apart share a tile, identified by `signal_slot`\n      in `[0, world_size)` (`signal_stride > 0` and `signal_slot` required).\n\n    May sit in nested regions (not inside loops, since `barrier_index` is\n    static) and must use the entry function's signal buffer and rank. Barriers\n    on the same program cannot mix `pairwise_symmetric` or `consumer_symmetric`\n    with another mode or a different `signal_stride`. Declares no memory\n    effects (MLIR assumes unknown effects).\n\n    Example (2 GPUs):\n\n    ```mlir\n    xtile.barrier %signal, %rank, %epoch, %slot <barrier_mode =\n        pairwise_symmetric, signal_stride = 8, barrier_index = 0>\n        : memref<2xi64>\n    ```",
+    "description": "Signals matching programs on peer GPUs and waits for their signals so\n    earlier writes are visible to peers after the barrier. Mirrors\n    `triton_xla.block_barrier`; `world_size` is the size of `signal_buffers`.\n\n    The signal value is `epoch * num_barriers + barrier_index`, where `epoch`\n    comes from `xtile.kernel_epoch`, each barrier takes the next index\n    (0, 1, ...), and `num_barriers` is the largest index in the entry function\n    plus 1. For example, with 2 barriers the first launch signals 2, 3 and the\n    second launch signals 4, 5. Signals are 32-bit, so `barrier_index` is below\n    INT32_MAX (so `num_barriers` fits in i32) and `signal_stride * world_size`\n    must fit in i32.\n\n    `barrier_mode` picks the peers (full rules on `triton_xla.block_barrier`):\n    - `symmetric`: `pid` syncs with `pid` on every GPU (`signal_slot` omitted,\n      `signal_stride = 0`).\n    - `consumer_symmetric`, `producer_symmetric`, `pairwise_symmetric`:\n      programs `signal_stride` apart share a tile, identified by `signal_slot`\n      in `[0, world_size)` (`signal_stride > 0` and `signal_slot` required).\n\n    May sit in nested regions (not inside loops, since `barrier_index` is\n    static) and must use the entry function's signal buffer and rank. Barriers\n    on the same program cannot mix `pairwise_symmetric` or `consumer_symmetric`\n    with another mode or a different `signal_stride`. Declares no memory\n    effects (MLIR assumes unknown effects).\n\n    Example (2 GPUs):\n\n    ```mlir\n    xtile.barrier %signal, %rank, %epoch, %slot <barrier_mode =\n        pairwise_symmetric, signal_stride = 8, barrier_index = 0>\n        : memref<2xi64>\n    ```",
     "operands": [
       { "name": "signal_buffers", "type": "MemRefRankOf<[I64], [1]>" },
       { "name": "rank", "type": "Index" },
@@ -142216,8 +142283,8 @@
     ],
     "attributes": [
       { "name": "barrier_mode", "type": "XTile_BarrierModeAttr{symmetric|consumer_symmetric|producer_symmetric|pairwise_symmetric}" },
-      { "name": "signal_stride", "type": "DefaultValuedOptionalAttr<ConfinedAttr<I64Attr, [ IntNonNegative ]>, 0>" },
-      { "name": "barrier_index", "type": "ConfinedAttr<I64Attr, [IntNonNegative]>" }
+      { "name": "signal_stride", "type": "DefaultValuedOptionalAttr<ConfinedAttr<I32Attr, [ IntNonNegative ]>, 0>" },
+      { "name": "barrier_index", "type": "ConfinedAttr<I32Attr, [IntNonNegative, IntMaxValue<2147483646>]>" }
     ],
     "assemblyFormat": "$signal_buffers `,` $rank `,` $epoch (`,` $signal_slot^)? prop-dict\n    attr-dict `:` type($signal_buffers)"
   },
@@ -142352,8 +142419,8 @@
     "summary": "One phase of a kernel that runs in stages.",
     "description": "Holds the ops of one phase of a staged kernel. Phases pass data to each\n    other only through memory. An `xtile.barrier` goes between two phases when\n    the later one reads what the earlier one wrote on a peer GPU; it orders\n    memory only between the programs synced by its `barrier_mode`.\n\n    Only programs with a pid in `[pid_offset, pid_offset + num_pids)` run the\n    body. The block argument is the phase-local pid, `pid - pid_offset`. For\n    example, with `pid_offset = 8` and `num_pids = 4`, pids in `[8, 12)` run\n    with local pids in `[0, 4)` (e.g., pid `10` gets local pid `2`), while\n    pids in `[0, 8)` and `[12, grid_size)` skip it.\n\n    The body may use values defined above it (buffers, rank, epoch), but it\n    should use the block argument instead of the entry function's pid. Phases\n    sit directly in the entry function, so they never nest. Lowering always\n    inlines the body.\n\n    `output_tiles` (one tile per root) and `num_tiles_per_pid` (tiles per pid\n    in this phase) record the tiling of a tiled phase; both are omitted on\n    barrier phases.\n\n    Example:\n\n    ```mlir\n    xtile.phase <pid_offset = 0, num_pids = 4, output_tiles = [array<i64: 16>], num_tiles_per_pid = 2> {\n    ^bb0(%local_pid: index):\n      ...\n    }\n    ```",
     "attributes": [
-      { "name": "pid_offset", "type": "ConfinedAttr<I64Attr, [IntNonNegative]>" },
-      { "name": "num_pids", "type": "ConfinedAttr<I64Attr, [IntPositive]>" },
+      { "name": "pid_offset", "type": "ConfinedAttr<I32Attr, [IntNonNegative]>" },
+      { "name": "num_pids", "type": "ConfinedAttr<I32Attr, [IntPositive]>" },
       { "name": "output_tiles", "type": "OptionalAttr<TypedArrayAttrBase<DenseI64ArrayAttr, list of tile sizes, one per root>>" },
       { "name": "num_tiles_per_pid", "type": "OptionalAttr<ConfinedAttr<I64Attr, [ IntPositive ]>>" }
     ],
