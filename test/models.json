@@ -4540,6 +4540,14 @@
   },
   {
     "type":     "onnx",
+    "target":   "complex_init.pbtxt",
+    "source":   "https://github.com/user-attachments/files/35919251/complex_init.pbtxt.zip[complex_init.pbtxt]",
+    "format":   "ONNX v8",
+    "assert":   "model.modules[0].nodes[0].inputs[0].value[0].initializer.values.length == 16",
+    "link":     "https://github.com/lutzroeder/netron/issues/6"
+  },
+  {
+    "type":     "onnx",
     "target":   "conv_autopad.onnx",
     "source":   "https://github.com/user-attachments/files/35483697/conv_autopad.onnx.zip[conv_autopad.onnx]",
     "format":   "ONNX v3",
