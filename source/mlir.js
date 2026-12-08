@@ -13557,6 +13557,7 @@ _.torch.TorchDialect = class extends _.Dialect {
                     const elseRegion = {};
                     parser.parseOptionalRegion(elseRegion);
                     result.regions.push(elseRegion);
+                    parser.parseOptionalAttrDict(result.attributes);
                 }
             }
         }
@@ -21278,7 +21279,7 @@ _.NVVMDialect = class extends _.Dialect {
             const fragsA = parseMmaOperand('A');
             const fragsB = parseMmaOperand('B');
             const fragsC = parseMmaOperand('C');
-            this.parseMmaProperties(parser, result, ['shape', 'b1_op', 'int_overflow', 'layout_a', 'layout_b', 'multiplicand_a_ptx_type', 'multiplicand_b_ptx_type'], ['shape', 'layoutA', 'layoutB']);
+            this.parseMmaProperties(parser, result, ['shape', 'b1_op', 'int_overflow', 'layout_a', 'layout_b', 'multiplicand_a_ptx_type', 'multiplicand_b_ptx_type', 'kind'], ['shape', 'layoutA', 'layoutB']);
             parser.parseColon();
             const funcType = parser.parseType();
             if (funcType instanceof _.FunctionType === false || funcType.inputs.length !== 3) {

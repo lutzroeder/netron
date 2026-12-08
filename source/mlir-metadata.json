@@ -135,7 +135,7 @@
   {
     "name": "acc.compute_region",
     "summary": "Compute region for GPU execution",
-    "description": "The `acc.compute_region` operation wraps a region of code that will be\n    compiled and executed on a GPU. It is typically produced by lowering\n    OpenACC compute constructs (`acc.parallel`, `acc.kernels`, `acc.serial`)\n    but can also be targeted directly by other frontends or lowered from\n    other constructs that benefit from the automatic parallelization and data\n    mapping facilities that the `acc` dialect provides. It serves as the\n    bridge between the high-level representation and the `gpu.launch`\n    operation.\n\n    The operation is `IsolatedFromAbove`: all values used inside the\n    region must be explicitly captured. Values are captured in two ways:\n\n    - Launch arguments (`launch`): Results of `acc.par_width`\n      operations that define the parallel launch configuration. These\n      become `index`-typed block arguments representing the parallel\n      width for each dimension.\n\n    - Input arguments (`ins`): Arbitrary values captured from outside\n      the region (data pointers, scalars, etc.). These become block\n      arguments with their original types.\n\n    The `origin` attribute records which construct produced this compute\n    region (e.g., `\"acc.parallel\"`, `\"acc.kernels\"`). This is intended to\n    be solely informational.\n\n    Canonicalization may simplify `ins` captures: duplicate `ins` operands\n    (same SSA value threaded more than once) are merged by reusing the first\n    block argument, and unused `ins` operands (block arguments with no uses)\n    are removed. `launch` operands are never merged or dropped.\n\n    Example:\n\n    ```mlir\n    %w0 = acc.par_width %c128 par_dim(#acc.par_dim<thread_x>)\n    %w1 = acc.par_width %c8 par_dim(#acc.par_dim<block_x>)\n    acc.compute_region launch(%arg0 = %w0, %arg1 = %w1)\n        ins(%arg2 = %data) : (memref<1024xf32>) {\n      %c0 = arith.constant 0 : index\n      %c1 = arith.constant 1 : index\n      %c1024 = arith.constant 1024 : index\n      scf.parallel (%iv) = (%c0) to (%c1024) step (%c1) {\n        %v = memref.load %arg2[%iv] : memref<1024xf32>\n        scf.reduce\n      } {acc.par_dims = #acc<par_dims[thread_x]>}\n      acc.yield\n    } <{origin = \"acc.parallel\"}>\n    ```",
+    "description": "The `acc.compute_region` operation wraps a region of code that will be\n    compiled and executed on a GPU. It is typically produced by lowering\n    OpenACC compute constructs (`acc.parallel`, `acc.kernels`, `acc.serial`)\n    but can also be targeted directly by other frontends or lowered from\n    other constructs that benefit from the automatic parallelization and data\n    mapping facilities that the `acc` dialect provides. It serves as the\n    bridge between the high-level representation and the `gpu.launch`\n    operation.\n\n    The operation is `IsolatedFromAbove`: all values used inside the\n    region must be explicitly captured. Values are captured in two ways:\n\n    - Launch arguments (`launch`): Results of `acc.par_width`\n      operations that define the parallel launch configuration. These\n      become `index`-typed block arguments representing the parallel\n      width for each dimension.\n\n    - Input arguments (`ins`): Arbitrary values captured from outside\n      the region (data pointers, scalars, etc.). These become block\n      arguments with their original types.\n\n    The `origin` attribute records which construct produced this compute\n    region (e.g., `\"acc.parallel\"`, `\"acc.kernels\"`). This is intended to\n    be solely informational.\n\n    The `par_mapping` attribute records how much of the parallel mapping\n    inside the region is fixed by its source:\n\n    - `prescriptive` (default; e.g., `acc.parallel`, `acc.serial`,\n      `acc routine`): parallel levels and launch widths already present are\n      kept. The compiler may add further levels to a loop that already has\n      one (e.g., `vector` on a `gang` loop) and may choose missing widths.\n    - `descriptive` (e.g., `acc.kernels`): parallel levels on loops are hints\n      the compiler may replace.\n    - `explicit`: the parallel levels on a loop are final and the compiler\n      adds nothing to them. It assigns levels only to loops that have none.\n\n    Canonicalization may simplify `ins` captures: duplicate `ins` operands\n    (same SSA value threaded more than once) are merged by reusing the first\n    block argument, and unused `ins` operands (block arguments with no uses)\n    are removed. `launch` operands are never merged or dropped.\n\n    Example:\n\n    ```mlir\n    %w0 = acc.par_width %c128 par_dim(#acc.par_dim<thread_x>)\n    %w1 = acc.par_width %c8 par_dim(#acc.par_dim<block_x>)\n    acc.compute_region launch(%arg0 = %w0, %arg1 = %w1)\n        ins(%arg2 = %data) : (memref<1024xf32>) {\n      %c0 = arith.constant 0 : index\n      %c1 = arith.constant 1 : index\n      %c1024 = arith.constant 1024 : index\n      scf.parallel (%iv) = (%c0) to (%c1024) step (%c1) {\n        %v = memref.load %arg2[%iv] : memref<1024xf32>\n        scf.reduce\n      } {acc.par_dims = #acc<par_dims[thread_x]>}\n      acc.yield\n    } <{origin = \"acc.parallel\"}>\n    ```",
     "operands": [
       { "name": "launchArgs", "type": "Variadic<Index>" },
       { "name": "inputArgs", "type": "Variadic<AnyType>" },
@@ -147,7 +147,8 @@
     "attributes": [
       { "name": "origin", "type": "StrAttr" },
       { "name": "kernel_func_name", "type": "OptionalAttr<FlatSymbolRefAttr>" },
-      { "name": "kernel_module_name", "type": "OptionalAttr<FlatSymbolRefAttr>" }
+      { "name": "kernel_module_name", "type": "OptionalAttr<FlatSymbolRefAttr>" },
+      { "name": "par_mapping", "type": "DefaultValuedAttr<OpenACC_ParMappingAttr{prescriptive|descriptive|explicit}, ::mlir::acc::ParMapping::prescriptive>" }
     ],
     "regions": [
       { "name": "region", "type": "AnyRegion" }
@@ -758,9 +759,9 @@
     "operands": [
       { "name": "asyncOperands", "type": "Variadic<IntOrIndex>" },
       { "name": "waitOperands", "type": "Variadic<IntOrIndex>" },
-      { "name": "numGangs", "type": "Variadic<IntOrIndex>" },
-      { "name": "numWorkers", "type": "Variadic<IntOrIndex>" },
-      { "name": "vectorLength", "type": "Variadic<IntOrIndex>" },
+      { "name": "numGangs", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "numWorkers", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "vectorLength", "type": "Variadic<AnySignlessIntegerOrIndex>" },
       { "name": "ifCond", "type": "Optional<I1>" },
       { "name": "selfCond", "type": "Optional<I1>" },
       { "name": "reductionOperands", "type": "Variadic<OpenACC_AnyPointerOrMappableType>" },
@@ -794,14 +795,14 @@
   {
     "name": "acc.loop",
     "summary": "loop construct",
-    "description": "The `acc.loop` operation represents the OpenACC loop construct and when\n    bounds are included, the associated source language loop iterators. The\n    lower and upper bounds specify a half-open range: the range includes the\n    lower bound but does not include the upper bound. If the `inclusive`\n    attribute is set then the upper bound is included.\n\n    In cases where the OpenACC loop directive needs to capture multiple\n    source language loops, such as in the case of `collapse` or `tile`,\n    the multiple induction arguments are used to capture each case. Having\n    such a representation makes sure no intermediate transformation such\n    as Loop Invariant Code Motion breaks the property requested by the\n    clause on the loop constructs.\n\n    The `tile` operands hold the sizes of the `tile` clause in source order.\n    As defined by the OpenACC specification (version 3.4, section 2.9.8), the\n    first size applies to the innermost associated loop and the last size to\n    the outermost one: with `n` sizes, the size at position `k` applies to\n    induction variable `n - 1 - k`. A size of `-1` represents `*`, an\n    implementation-defined tile size.\n\n    Each `acc.loop` holds private and reduction operands which are the\n    ssa values from the corresponding `acc.private` or `acc.reduction`\n    operations. Additionally, firstprivate operands are supported to\n    represent cases where privatization is needed with initialization\n    from an original value. While the OpenACC specification does not\n    explicitly support firstprivate on loop constructs, this extension\n    enables representing privatization scenarios that arise from an\n    optimization and codegen pipeline operating on acc dialect.\n\n    The operation supports capturing information that it comes combined\n    constructs (e.g., `parallel loop`, `kernels loop`, `serial loop`)\n    through the `combined` attribute despite requiring the `acc.loop`\n    to be decomposed from the compute operation representing compute\n    construct.\n\n    Example:\n\n    ```mlir\n    acc.loop gang() vector() (%arg3 : index, %arg4 : index, %arg5 : index) =\n        (%c0, %c0, %c0 : index, index, index) to \n        (%c10, %c10, %c10 : index, index, index) step \n        (%c1, %c1, %c1 : index, index, index) {\n      // Loop body\n      acc.yield\n    } attributes { collapse = [3] }\n    ```\n\n    `collapse`, `gang`, `worker`, `vector`, `seq`, `independent`, `auto`,\n    `cache`, and `tile` operands are supported with `device_type`\n    information. These clauses should only be accessed through the provided\n    device-type-aware getter methods. When modifying these operands, the\n    corresponding `device_type` attributes must be updated to maintain\n    consistency between operands and their target device types.\n\n    The `unstructured` attribute indicates that the loops inside the OpenACC\n    construct contain early exits and cannot be lowered to structured MLIR\n    operations. When this flag is set, the acc.loop should have no induction\n    variables and the loop must be implemented via explicit control flow\n    inside its body.",
+    "description": "The `acc.loop` operation represents the OpenACC loop construct and when\n    bounds are included, the associated source language loop iterators. The\n    lower and upper bounds specify a half-open range: the range includes the\n    lower bound but does not include the upper bound. If the `inclusive`\n    attribute is set then the upper bound is included.\n\n    In cases where the OpenACC loop directive needs to capture multiple\n    source language loops, such as in the case of `collapse` or `tile`,\n    the multiple induction arguments are used to capture each case. Having\n    such a representation makes sure no intermediate transformation such\n    as Loop Invariant Code Motion breaks the property requested by the\n    clause on the loop constructs.\n\n    The `tile` operands hold the sizes of the `tile` clause in source order.\n    As defined by the OpenACC specification (version 3.4, section 2.9.8), the\n    first size applies to the innermost associated loop and the last size to\n    the outermost one: with `n` sizes, the size at position `k` applies to\n    induction variable `n - 1 - k`. A size of `-1` represents `*`, an\n    implementation-defined tile size.\n\n    Each `acc.loop` holds private and reduction operands which are the\n    ssa values from the corresponding `acc.private` or `acc.reduction`\n    operations. Additionally, firstprivate operands are supported to\n    represent cases where privatization is needed with initialization\n    from an original value. While the OpenACC specification does not\n    explicitly support firstprivate on loop constructs, this extension\n    enables representing privatization scenarios that arise from an\n    optimization and codegen pipeline operating on acc dialect.\n\n    The operation supports capturing information that it comes combined\n    constructs (e.g., `parallel loop`, `kernels loop`, `serial loop`)\n    through the `combined` attribute despite requiring the `acc.loop`\n    to be decomposed from the compute operation representing compute\n    construct.\n\n    Example:\n\n    ```mlir\n    acc.loop gang() vector() (%arg3 : index, %arg4 : index, %arg5 : index) =\n        (%c0, %c0, %c0 : index, index, index) to \n        (%c10, %c10, %c10 : index, index, index) step \n        (%c1, %c1, %c1 : index, index, index) {\n      // Loop body\n      acc.yield\n    } attributes { collapse = [3] }\n    ```\n\n    `collapse`, `gang`, `worker`, `vector`, `seq`, `independent`, `auto`,\n    `cache`, and `tile` operands are supported with `device_type`\n    information. These clauses should only be accessed through the provided\n    device-type-aware getter methods. When modifying these operands, the\n    corresponding `device_type` attributes must be updated to maintain\n    consistency between operands and their target device types.\n\n    The `vectorStatic` and `vectorUnroll` attributes hold the chunk size and\n    the unroll factor of the `static` and `unroll` arguments of the `vector`\n    clause, and `seqUnroll` holds the unroll factor of the `unroll` argument\n    of the `seq` clause. Each has one value per entry of its `DeviceType`\n    attribute. A value of `-1` represents `*`, an implementation-defined size.\n\n    The `unstructured` attribute indicates that the loops inside the OpenACC\n    construct contain early exits and cannot be lowered to structured MLIR\n    operations. When this flag is set, the acc.loop should have no induction\n    variables and the loop must be implemented via explicit control flow\n    inside its body.",
     "operands": [
       { "name": "lowerbound", "type": "Variadic<IntOrIndex>" },
       { "name": "upperbound", "type": "Variadic<IntOrIndex>" },
       { "name": "step", "type": "Variadic<IntOrIndex>" },
-      { "name": "gangOperands", "type": "Variadic<IntOrIndex>" },
-      { "name": "workerNumOperands", "type": "Variadic<IntOrIndex>" },
-      { "name": "vectorOperands", "type": "Variadic<IntOrIndex>" },
+      { "name": "gangOperands", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "workerNumOperands", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "vectorOperands", "type": "Variadic<AnySignlessIntegerOrIndex>" },
       { "name": "tileOperands", "type": "Variadic<IntOrIndex>" },
       { "name": "cacheOperands", "type": "Variadic<OpenACC_AnyPointerOrMappableType>" },
       { "name": "privateOperands", "type": "Variadic<OpenACC_AnyPointerOrMappableType>" },
@@ -828,6 +829,12 @@
       { "name": "vector", "type": "OptionalAttr<TypedArrayAttrBase<OpenACC_DeviceTypeAttr{none|star|default|host|multicore|nvidia|radeon}>>" },
       { "name": "tileOperandsSegments", "type": "OptionalAttr<DenseI32ArrayAttr>" },
       { "name": "tileOperandsDeviceType", "type": "OptionalAttr<TypedArrayAttrBase<OpenACC_DeviceTypeAttr{none|star|default|host|multicore|nvidia|radeon}>>" },
+      { "name": "vectorStatic", "type": "OptionalAttr<TypedArrayAttrBase<I64Attr>>" },
+      { "name": "vectorStaticDeviceType", "type": "OptionalAttr<TypedArrayAttrBase<OpenACC_DeviceTypeAttr{none|star|default|host|multicore|nvidia|radeon}>>" },
+      { "name": "vectorUnroll", "type": "OptionalAttr<TypedArrayAttrBase<I64Attr>>" },
+      { "name": "vectorUnrollDeviceType", "type": "OptionalAttr<TypedArrayAttrBase<OpenACC_DeviceTypeAttr{none|star|default|host|multicore|nvidia|radeon}>>" },
+      { "name": "seqUnroll", "type": "OptionalAttr<TypedArrayAttrBase<I64Attr>>" },
+      { "name": "seqUnrollDeviceType", "type": "OptionalAttr<TypedArrayAttrBase<OpenACC_DeviceTypeAttr{none|star|default|host|multicore|nvidia|radeon}>>" },
       { "name": "combined", "type": "OptionalAttr<OpenACC_CombinedConstructsAttr{kernels_loop|parallel_loop|serial_loop}>" },
       { "name": "unstructured", "type": "UnitAttr" }
     ],
@@ -837,7 +844,7 @@
     "traits": [
       { "type": "AttrSizedOperandSegments" }
     ],
-    "assemblyFormat": "( `combined` `(` custom<CombinedConstructsLoop>($combined)^ `)` )?\n    oilist(\n        `gang` `` custom<GangClause>($gangOperands, type($gangOperands),\n            $gangOperandsArgType, $gangOperandsDeviceType,\n            $gangOperandsSegments, $gang)\n      | `worker` `` custom<DeviceTypeOperandsWithKeywordOnly>(\n            $workerNumOperands, type($workerNumOperands),\n            $workerNumOperandsDeviceType, $worker)\n      | `vector` `` custom<DeviceTypeOperandsWithKeywordOnly>($vectorOperands,\n            type($vectorOperands), $vectorOperandsDeviceType, $vector)\n      | `private` `(` $privateOperands `:` type($privateOperands) `)`\n      | `firstprivate` `(` $firstprivateOperands `:` type($firstprivateOperands) `)`\n      | `tile` `(` custom<DeviceTypeOperandsWithSegment>($tileOperands,\n            type($tileOperands), $tileOperandsDeviceType, $tileOperandsSegments)\n        `)`\n      | `reduction` `(` $reductionOperands  `:` type($reductionOperands) `)`\n      | `cache` `(` $cacheOperands `:` type($cacheOperands) `)`\n    )\n    custom<LoopControl>($region, $lowerbound, type($lowerbound), $upperbound,\n        type($upperbound), $step, type($step))\n    ( `(` type($results)^ `)` )?\n    oilist(\n        `inclusiveUpperbound` `(` custom<DenseBoolArrayAttr>($inclusiveUpperbound) `)`\n      | `collapse` `(` custom<ArrayAttr>($collapse) `)`\n      | `collapseDeviceType` `(` custom<ArrayAttr>($collapseDeviceType) `)`\n      | `seq` custom<DeviceTypeArrayAttr>($seq)\n      | `independent` custom<DeviceTypeArrayAttr>($independent)\n      | `auto_` custom<DeviceTypeArrayAttr>($auto_)\n      | `unstructured` $unstructured\n    )\n    attr-dict-with-keyword",
+    "assemblyFormat": "( `combined` `(` custom<CombinedConstructsLoop>($combined)^ `)` )?\n    oilist(\n        `gang` `` custom<GangClause>($gangOperands, type($gangOperands),\n            $gangOperandsArgType, $gangOperandsDeviceType,\n            $gangOperandsSegments, $gang)\n      | `worker` `` custom<DeviceTypeOperandsWithKeywordOnly>(\n            $workerNumOperands, type($workerNumOperands),\n            $workerNumOperandsDeviceType, $worker)\n      | `vector` `` custom<DeviceTypeOperandsWithKeywordOnly>($vectorOperands,\n            type($vectorOperands), $vectorOperandsDeviceType, $vector)\n      | `private` `(` $privateOperands `:` type($privateOperands) `)`\n      | `firstprivate` `(` $firstprivateOperands `:` type($firstprivateOperands) `)`\n      | `tile` `(` custom<DeviceTypeOperandsWithSegment>($tileOperands,\n            type($tileOperands), $tileOperandsDeviceType, $tileOperandsSegments)\n        `)`\n      | `reduction` `(` $reductionOperands  `:` type($reductionOperands) `)`\n      | `cache` `(` $cacheOperands `:` type($cacheOperands) `)`\n    )\n    custom<LoopControl>($region, $lowerbound, type($lowerbound), $upperbound,\n        type($upperbound), $step, type($step))\n    ( `(` type($results)^ `)` )?\n    oilist(\n        `inclusiveUpperbound` `(` custom<DenseBoolArrayAttr>($inclusiveUpperbound) `)`\n      | `collapse` `(` custom<ArrayAttr>($collapse) `)`\n      | `collapseDeviceType` `(` custom<ArrayAttr>($collapseDeviceType) `)`\n      | `seq` custom<DeviceTypeArrayAttr>($seq)\n      | `independent` custom<DeviceTypeArrayAttr>($independent)\n      | `auto_` custom<DeviceTypeArrayAttr>($auto_)\n      | `unstructured` $unstructured\n      | `vectorStatic` `(` custom<ArrayAttr>($vectorStatic) `)`\n      | `vectorStaticDeviceType` `(` custom<ArrayAttr>($vectorStaticDeviceType) `)`\n      | `vectorUnroll` `(` custom<ArrayAttr>($vectorUnroll) `)`\n      | `vectorUnrollDeviceType` `(` custom<ArrayAttr>($vectorUnrollDeviceType) `)`\n      | `seqUnroll` `(` custom<ArrayAttr>($seqUnroll) `)`\n      | `seqUnrollDeviceType` `(` custom<ArrayAttr>($seqUnrollDeviceType) `)`\n    )\n    attr-dict-with-keyword",
     "hasCustomAssemblyFormat": true
   },
   {
@@ -932,9 +939,9 @@
     "operands": [
       { "name": "asyncOperands", "type": "Variadic<IntOrIndex>" },
       { "name": "waitOperands", "type": "Variadic<IntOrIndex>" },
-      { "name": "numGangs", "type": "Variadic<IntOrIndex>" },
-      { "name": "numWorkers", "type": "Variadic<IntOrIndex>" },
-      { "name": "vectorLength", "type": "Variadic<IntOrIndex>" },
+      { "name": "numGangs", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "numWorkers", "type": "Variadic<AnySignlessIntegerOrIndex>" },
+      { "name": "vectorLength", "type": "Variadic<AnySignlessIntegerOrIndex>" },
       { "name": "ifCond", "type": "Optional<I1>" },
       { "name": "selfCond", "type": "Optional<I1>" },
       { "name": "reductionOperands", "type": "Variadic<OpenACC_AnyPointerOrMappableType>" },
@@ -25547,10 +25554,10 @@
     "name": "llvm.intr.memcpy.inline",
     "operands": [
       { "name": "dst", "type": "LLVM_AnyPointer" },
-      { "name": "src", "type": "LLVM_AnyPointer" }
+      { "name": "src", "type": "LLVM_AnyPointer" },
+      { "name": "len", "type": "AnySignlessInteger" }
     ],
     "attributes": [
-      { "name": "len", "type": "APIntAttr" },
       { "name": "isVolatile", "type": "I1Attr" },
       { "name": "tbaa_struct", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAAStructFieldAttr>>" },
       { "name": "access_groups", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AccessGroupAttr>>" },
@@ -25600,10 +25607,10 @@
     "name": "llvm.intr.memset.inline",
     "operands": [
       { "name": "dst", "type": "LLVM_AnyPointer" },
-      { "name": "val", "type": "I8" }
+      { "name": "val", "type": "I8" },
+      { "name": "len", "type": "AnySignlessInteger" }
     ],
     "attributes": [
-      { "name": "len", "type": "APIntAttr" },
       { "name": "isVolatile", "type": "I1Attr" },
       { "name": "access_groups", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AccessGroupAttr>>" },
       { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
@@ -35026,7 +35033,7 @@
   {
     "name": "nvvm.mma.sp.sync",
     "summary": "cooperative sparse matrix-multiply and accumulate",
-    "description": "The `nvvm.mma.sp.sync` operation collectively performs the sparse operation\n    `D = matmul(A_sparse, B) + C` using all threads in a warp.\n\n    This operation is similar to `nvvm.mma.sync` but with structured sparsity\n    in the A operand. The sparsity follows the 2:4 structured sparse pattern\n    where 2 out of every 4 elements are non-zero.\n\n    All the threads in the warp must execute the same `mma.sp.sync` operation.\n\n    The `sparseMetadata` operand provides the sparsity indices that indicate\n    which elements in the A operand are non-zero. The `sparsitySelector`\n    controls how the indices are distributed among threads in the warp and\n    should typically be 0 or 1.\n\n    The optional `orderedMetadata` attribute specifies the metadata ordering:\n    - Absence (default): Uses standard sparse metadata ordering\n    - Presence: Uses ordered metadata (PTX ISA 8.5+, sm_90+)\n\n    The optional `kind` attribute specifies mixed-precision modes for FP8 operations:\n    - `f8f6f4`: Enables e3m2, e2m3, e2m1 FP8 types and f16 accumulator (PTX ISA 8.7+, sm_90+)\n    - Only valid with ordered metadata and m16n8k64 shape\n\n    The shapes, layouts, and data types follow the same constraints as the\n    regular `nvvm.mma.sync` operation, but the A operand contains only the\n    non-zero elements in compressed format.\n\n    Example:\n    ```mlir\n    %d = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1]\n                          sparseMetadata[%meta] selector[%sel]\n                          shape = <m = 16, n = 8, k = 32>\n        : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>\n\n    // With ordered metadata:\n    %d = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1]\n                          sparseMetadata[%meta] selector[%sel]\n                          shape = <m = 16, n = 8, k = 32>, ordered_metadata\n        : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>\n    ```",
+    "description": "The `nvvm.mma.sp.sync` operation collectively performs the sparse operation\n    `D = matmul(A_sparse, B) + C` using all threads in a warp.\n\n    This operation is similar to `nvvm.mma.sync` but with structured sparsity\n    in the A operand. The sparsity follows the 2:4 structured sparse pattern\n    where 2 out of every 4 elements are non-zero.\n\n    All the threads in the warp must execute the same `mma.sp.sync` operation.\n\n    The `sparseMetadata` operand provides the sparsity indices that indicate\n    which elements in the A operand are non-zero. The `sparsitySelector`\n    controls how the indices are distributed among threads in the warp. It\n    must be an immediate in the range `[0, N)` (checked when it is defined by a\n    constant), where N is 4 for m16n8k16\n    f16/bf16 and m16n8k8 tf32; 2 for m16n8k32 f16/bf16/s8/u8, m16n8k16 tf32\n    and m16n8k64 s4/u4; and 1 for m16n8k64 s8/u8/FP8/FP6/FP4 and m16n8k128\n    s4/u4.\n\n    `intOverflowBehavior` is only relevant for `u8, s8, u4, s4` multiplicands\n    and defaults to `wrapped` when omitted.\n\n    The optional `orderedMetadata` attribute specifies the metadata ordering:\n    - Absence (default): Uses standard sparse metadata ordering\n    - Presence: Uses ordered metadata (PTX ISA 8.5+, sm_90+)\n\n    The optional `kind` attribute selects the `kind::f8f6f4` variant (PTX ISA\n    8.7+, SM 12.x family-specific targets such as sm_120f, sm_120a, sm_121f\n    and sm_121a), which supports e4m3/e5m2/e3m2/e2m3/e2m1\n    multiplicands with an f16 or f32 accumulator:\n    - Only valid with ordered metadata, the m16n8k64 shape and FP8/FP6/FP4\n      multiplicands.\n    - When given, the `kind::f8f6f4` variant is always selected. When omitted,\n      the plain variant is selected if one exists (e4m3/e5m2 with an f32\n      accumulator, which is also available on sm_89 and later); otherwise\n      `kind::f8f6f4` is inferred (FP6/FP4 multiplicands, or FP8 with an f16\n      accumulator).\n\n    The A operand contains only the non-zero elements in compressed format\n    (half the registers of the corresponding dense A fragment). Only M = 16\n    and the row/col layout are supported; C and D must have the same type.\n    The supported shapes differ from `nvvm.mma.sync`:\n\n    ```\n    | A/B Type             | Shapes               | C/D Type            |\n    |----------------------|----------------------|---------------------|\n    | f16                  | m16n8k16, m16n8k32   | f16x2 or f32        |\n    | bf16                 | m16n8k16, m16n8k32   | f32                 |\n    | tf32                 | m16n8k8, m16n8k16    | f32                 |\n    | u8/s8                | m16n8k32, m16n8k64   | s32                 |\n    | u4/s4                | m16n8k64, m16n8k128  | s32                 |\n    | e4m3/e5m2/e3m2/      | m16n8k64             | f16x2 or f32        |\n    | e2m3/e2m1            |                      |                     |\n    ```\n\n    Example:\n    ```mlir\n    %d = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1]\n                          sparseMetadata[%meta] selector[%sel]\n                          shape = <m = 16, n = 8, k = 16>\n        : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>\n\n    // With ordered metadata:\n    %d = nvvm.mma.sp.sync A[%a0, %a1] B[%b0, %b1] C[%c0, %c1]\n                          sparseMetadata[%meta] selector[%sel]\n                          shape = <m = 16, n = 8, k = 16>, ordered_metadata\n        : (vector<2xf16>, vector<2xf16>, vector<2xf16>) -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>\n    ```",
     "operands": [
       { "name": "operandA", "type": "Variadic<LLVM_Type>" },
       { "name": "operandB", "type": "Variadic<LLVM_Type>" },
@@ -35053,7 +35060,7 @@
   {
     "name": "nvvm.mma.sync",
     "summary": "cooperative matrix-multiply and accumulate",
-    "description": "The `nvvm.mma.sync` operation collectively performs the operation\n    `D = matmul(A, B) + C` using all threads in a warp.\n\n    All the threads in the warp must execute the same `mma.sync` operation.\n\n    For each possible multiplicand PTX data type, there are one or more possible\n    instruction shapes given as \"mMnNkK\". The below table describes the posssibilities\n    as well as the types required for the operands. Note that the data type for\n    C (the accumulator) and D (the result) can vary independently when there are\n    multiple possibilities in the \"C/D Type\" column.\n\n    When an optional attribute cannot be immediately inferred from the types of\n    the operands and the result during parsing or validation, an error will be\n    raised.\n\n    `b1Op` is only relevant when the binary (b1) type is given to\n    `multiplicandDataType`. It specifies how the multiply-and-acumulate is\n    performed and is either `xor_popc` or `and_poc`. The default is `xor_popc`.\n\n    `intOverflowBehavior` is only relevant when the `multiplicandType` attribute\n    is one of `u8, s8, u4, s4`, this attribute describes how overflow is handled\n    in the accumulator. When the attribute is `satfinite`, the accumulator values\n    are clamped in the int32 range on overflow. Alternatively, accumulator\n    behavior `wrapped` can be specified (this is the default), in which case\n    overflow wraps from one end of the range to the other.\n\n    `layoutA` and `layoutB` are required and should generally be set to\n    `#nvvm.mma_layout<row>` and `#nvvm.mma_layout<col>` respectively, but other\n    combinations are possible for certain layouts according to the table below.\n\n    ```\n    | A/B Type | Shape     | ALayout | BLayout | A Type   | B Type   | C/D Type          |\n    |----------|-----------|---------|---------|----------|----------|-------------------|\n    | f64      | .m8n8k4   | row     | col     | 1x f64   | 1x f64   | 2x f64            |\n    | f16      | .m8n8k4   | row/col | row/col | 2x f16x2 | 2x f16x2 | 4x f16x2 or 8xf32 |\n    |          | .m16n8k8  | row     | col     | 2x f16x2 | 1x f16x2 | 2x f16x2 or 4 f32 |\n    |          | .m16n8k16 | row     | col     | 4x f16x2 | 2x f16x2 | 2x f16x2 or 4 f32 |\n    | bf16     | .m16n8k8  | row     | col     | 2x i32   | 1x i32   | 4x f32            |\n    |          | .m16n8k16 | row     | col     | 4x i32   | 2x i32   | 4x f32            |\n    | tf32     | .m16n8k4  | row     | col     | 2x i32   | 1x i32   | 4x f32            |\n    |          | .m16n8k8  | row     | col     | 4x i32   | 2x i32   | 2x f16x2 or 4 f32 |\n    | u8/s8    | .m8n8k16  | row     | col     | 1x i32   | 1x i32   | 2x i32            |\n    |          | .m16n8k16 | row     | col     | 2x i32   | 1x i32   | 4x i32            |\n    |          | .m16n8k32 | row     | col     | 4x i32   | 2x i32   | 4x i32            |\n    | u4/s4    | .m8n8k32  | row     | col     | 1x i32   | 1x i32   | 2x i32            |\n    |          | m16n8k32  | row     | col     | 2x i32   | 1x i32   | 4x i32            |\n    |          | m16n8k64  | row     | col     | 4x i32   | 2x i32   | 4x i32            |\n    | b1       | m8n8k128  | row     | col     | 1x i32   | 1x i32   | 2x i32            |\n    |          | m16n8k128 | row     | col     | 2x i32   | 1x i32   | 4x i32            |\n    ```\n\n\n    Example:\n    ```mlir\n\n    %128 = nvvm.mma.sync A[%120, %121, %122, %123]\n                         B[%124, %125]\n                         C[%126, %127]\n                         shape = <m = 16, n = 8, k = 16>,\n                         layout_a = row, layout_b = col\n        : (vector<2xf16>, vector<2xf16>, vector<2xf16>)\n           -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>\n    ```",
+    "description": "The `nvvm.mma.sync` operation collectively performs the operation\n    `D = matmul(A, B) + C` using all threads in a warp.\n\n    All the threads in the warp must execute the same `mma.sync` operation.\n\n    For each possible multiplicand PTX data type, there are one or more possible\n    instruction shapes given as \"mMnNkK\". The below table describes the posssibilities\n    as well as the types required for the operands. C (the accumulator) and D\n    (the result) must have the same type, with one exception: f16 m8n8k4 also\n    allows an f16 accumulator with an f32 result (but not the reverse).\n\n    When an optional attribute cannot be immediately inferred from the types of\n    the operands and the result during parsing or validation, an error will be\n    raised.\n\n    `b1Op` is required when the binary (b1) multiplicand type is used and is\n    rejected otherwise. It specifies how the multiply-and-accumulate is\n    performed and must be either `xor_popc` or `and_popc`.\n\n    `intOverflowBehavior` is only relevant when the `multiplicandType` attribute\n    is one of `u8, s8, u4, s4`, this attribute describes how overflow is handled\n    in the accumulator. When the attribute is `satfinite`, the accumulator values\n    are clamped in the int32 range on overflow. Alternatively, accumulator\n    behavior `wrapped` can be specified (this is the default), in which case\n    overflow wraps from one end of the range to the other.\n\n    `layoutA` and `layoutB` are required and should generally be set to\n    `#nvvm.mma_layout<row>` and `#nvvm.mma_layout<col>` respectively, but other\n    combinations are possible for certain layouts according to the table below.\n\n    The optional `kind` attribute selects the `kind::f8f6f4` variant (PTX ISA\n    8.7+, SM 12.x family-specific targets such as sm_120f, sm_120a, sm_121f\n    and sm_121a). It is only valid for the m16n8k32 shape with FP8/FP6/FP4\n    (`e4m3`, `e5m2`, `e3m2`, `e2m3`, `e2m1`) multiplicands, which may be mixed\n    freely. Without `kind`, `e4m3`/`e5m2` select the plain FP8 variant, while\n    `e3m2`/`e2m3`/`e2m1` (which only exist with `kind::f8f6f4`) infer it.\n\n    ```\n    | A/B Type | Shape     | ALayout | BLayout | A Type   | B Type   | C/D Type          |\n    |----------|-----------|---------|---------|----------|----------|-------------------|\n    | f64      | .m8n8k4   | row     | col     | 1x f64   | 1x f64   | 2x f64            |\n    |          | .m16n8k4  | row     | col     | 2x f64   | 1x f64   | 4x f64            |\n    |          | .m16n8k8  | row     | col     | 4x f64   | 2x f64   | 4x f64            |\n    |          | .m16n8k16 | row     | col     | 8x f64   | 4x f64   | 4x f64            |\n    | f16      | .m8n8k4   | row/col | row/col | 2x f16x2 | 2x f16x2 | 4x f16x2 or 8xf32 |\n    |          | .m16n8k8  | row     | col     | 2x f16x2 | 1x f16x2 | 2x f16x2 or 4 f32 |\n    |          | .m16n8k16 | row     | col     | 4x f16x2 | 2x f16x2 | 2x f16x2 or 4 f32 |\n    | bf16     | .m16n8k8  | row     | col     | 2x i32   | 1x i32   | 4x f32            |\n    |          | .m16n8k16 | row     | col     | 4x i32   | 2x i32   | 4x f32            |\n    | tf32     | .m16n8k4  | row     | col     | 2x i32   | 1x i32   | 4x f32            |\n    |          | .m16n8k8  | row     | col     | 4x i32   | 2x i32   | 4x f32            |\n    | u8/s8    | .m8n8k16  | row     | col     | 1x i32   | 1x i32   | 2x i32            |\n    |          | .m16n8k16 | row     | col     | 2x i32   | 1x i32   | 4x i32            |\n    |          | .m16n8k32 | row     | col     | 4x i32   | 2x i32   | 4x i32            |\n    | u4/s4    | .m8n8k32  | row     | col     | 1x i32   | 1x i32   | 2x i32            |\n    |          | m16n8k32  | row     | col     | 2x i32   | 1x i32   | 4x i32            |\n    |          | m16n8k64  | row     | col     | 4x i32   | 2x i32   | 4x i32            |\n    | b1       | m8n8k128  | row     | col     | 1x i32   | 1x i32   | 2x i32            |\n    |          | m16n8k128 | row     | col     | 2x i32   | 1x i32   | 4x i32            |\n    |          | m16n8k256 | row     | col     | 4x i32   | 2x i32   | 4x i32            |\n    | e4m3/e5m2| m16n8k16  | row     | col     | 2x i32   | 1x i32   | 2x f16x2 or 4 f32 |\n    | e4m3/e5m2| m16n8k32  | row     | col     | 4x i32   | 2x i32   | 2x f16x2 or 4 f32 |\n    | /e3m2/   |           |         |         |          |          |                   |\n    | e2m3/e2m1|           |         |         |          |          |                   |\n    ```\n\n\n    Example:\n    ```mlir\n\n    %128 = nvvm.mma.sync A[%120, %121, %122, %123]\n                         B[%124, %125]\n                         C[%126, %127]\n                         shape = <m = 16, n = 8, k = 16>,\n                         layout_a = row, layout_b = col\n        : (vector<2xf16>, vector<2xf16>, vector<2xf16>)\n           -> !llvm.struct<(vector<2xf16>, vector<2xf16>)>\n    ```",
     "operands": [
       { "name": "operandA", "type": "Variadic<LLVM_Type>" },
       { "name": "operandB", "type": "Variadic<LLVM_Type>" },
@@ -35069,7 +35076,8 @@
       { "name": "layoutA", "type": "MMALayoutAttr{row|col}" },
       { "name": "layoutB", "type": "MMALayoutAttr{row|col}" },
       { "name": "multiplicandAPtxType", "type": "OptionalAttr<MMATypesAttr{f16|f32|tf32|bf16|s8|u8|s32|s4|u4|b1|f64|e4m3|e5m2|e3m2|e2m3|e2m1}>" },
-      { "name": "multiplicandBPtxType", "type": "OptionalAttr<MMATypesAttr{f16|f32|tf32|bf16|s8|u8|s32|s4|u4|b1|f64|e4m3|e5m2|e3m2|e2m3|e2m1}>" }
+      { "name": "multiplicandBPtxType", "type": "OptionalAttr<MMATypesAttr{f16|f32|tf32|bf16|s8|u8|s32|s4|u4|b1|f64|e4m3|e5m2|e3m2|e2m3|e2m1}>" },
+      { "name": "kind", "type": "OptionalAttr<MMAKindAttr{f8f6f4}>" }
     ],
     "traits": [
       { "type": "AttrSizedOperandSegments" }
@@ -41970,7 +41978,7 @@
   {
     "name": "onnx.UpsampleAndPad",
     "summary": "ONNX UpsampleAndPad operation",
-    "description": "This operation performs upsampling followed by padding on an n-dimensional tensor.\n\n    Given an input tensor X of rank n, strides of size k, and pads of size 2*k,\n    the operation proceeds in two steps:\n\n    1. Upsampling: For each of the innermost k dimensions, insert zeros between\n       elements according to the stride values. The upsampled size for dimension i is:\n       upsampled_size[i] = (input_size[i] - 1) * strides[i] + 1\n\n    2. Padding: Apply constant padding (value=0) to the upsampled result.\n       The first k elements of pads specify the beginning padding, and the last k\n       elements specify the ending padding for each of the innermost k dimensions.\n\n    Example for 2D case with X=(N,C,H,W) and strides=(sH,sW):\n      H_up = (H - 1) * sH + 1\n      W_up = (W - 1) * sW + 1\n      x_up[:, :, ::sH, ::sW] = x  (with zeros elsewhere)\n      output = pad(x_up, pads)\n    Optional attributes:\n    - strides: If not specified, defaults to all 1s (no upsampling).\n    - pads: If not specified, defaults to all 0s (no padding).\n\n    Constraints:\n    - k <= n (number of stride dimensions must not exceed input rank)\n    - pads must have size 2*k\n    - All stride values must be positive\n\n    This operation is not part of the standard and was added to assist onnx-mlir.",
+    "description": "This operation performs upsampling followed by padding on an n-dimensional tensor.\n\n    Given an input tensor X of rank n, strides of size k, and pads of size 2*k,\n    the operation proceeds in two steps:\n\n    1. Upsampling: For each of the innermost k dimensions, insert zeros between\n       elements according to the stride values. The upsampled size for dimension i is:\n       upsampled_size[i] = (input_size[i] - 1) * strides[i] + 1\n\n    2. Padding: Apply constant padding (value=0) to the upsampled result.\n       The first k elements of pads specify the beginning padding, and the last k\n       elements specify the ending padding for each of the innermost k dimensions.\n       A negative pad removes that many elements of the upsampled tensor (zeros\n       included) from that side. The ConvTranspose decomposition produces such\n       pads when a ConvTranspose begin pad exceeds (kernel - 1) * dilation, or\n       an end pad exceeds (kernel - 1) * dilation + output_padding.\n\n    Example for 2D case with X=(N,C,H,W) and strides=(sH,sW):\n      H_up = (H - 1) * sH + 1\n      W_up = (W - 1) * sW + 1\n      x_up[:, :, ::sH, ::sW] = x  (with zeros elsewhere)\n      output = pad(x_up, pads)\n    Optional attributes:\n    - strides: If not specified, defaults to all 1s (no upsampling).\n    - pads: If not specified, defaults to all 0s (no padding).\n\n    Constraints:\n    - k <= n (number of stride dimensions must not exceed input rank)\n    - pads must have size 2*k\n    - All stride values must be positive\n\n    This operation is not part of the standard and was added to assist onnx-mlir.",
     "operands": [
       { "name": "X", "type": "AnyTypeOf<[TensorOf<[UI8]>, TensorOf<[UI16]>, TensorOf<[UI32]>, TensorOf<[UI64]>, TensorOf<[I8]>, TensorOf<[I16]>, TensorOf<[I32]>, TensorOf<[I64]>, TensorOf<[BF16]>, TensorOf<[F16]>, TensorOf<[F32]>, TensorOf<[F64]>]>" }
     ],
@@ -54033,6 +54041,24 @@
     "hasCustomAssemblyFormat": true
   },
   {
+    "name": "spirv.CL.mad",
+    "summary": "Compute a * b + c, possibly with reduced accuracy.",
+    "description": "mad may compute a * b + c with reduced accuracy in the embedded profile.\n    On some hardware it may be faster than the expanded computation.\n\n    Result Type, a, b and c must be floating-point or vector(2,3,4,8,16) of\n    floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.CL.mad %a, %b, %c : f32\n    %1 = spirv.CL.mad %a, %b, %c : vector<3xf16>\n    ```",
+    "operands": [
+      { "name": "x", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" },
+      { "name": "y", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" },
+      { "name": "z", "type": "SPIRV_ScalarOrVectorOf<operandType>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "operands attr-dict `:` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
     "name": "spirv.CL.mix",
     "summary": "Returns the linear blend of x & y implemented as: x + (y - x) * a",
     "description": "Result Type, x, y and a must be floating-point or vector(2,3,4,8,16) of\n    floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    Note: This instruction can be implemented using contractions such as mad\n    or fma.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.CL.mix %a, %b, %c : f32\n    %1 = spirv.CL.mix %a, %b, %c : vector<3xf16>\n    ```",
@@ -54048,6 +54074,22 @@
       { "type": "SameOperandsAndResultType" }
     ],
     "assemblyFormat": "operands attr-dict `:` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.native_sqrt",
+    "summary": "Compute square root of x over an implementation-defined range.",
+    "description": "The maximum error is implementation-defined.\n\n    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of\n    32-bit floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.native_sqrt %0 : f32\n    %3 = spirv.CL.native_sqrt %1 : vector<4xf32>\n    ```",
+    "operands": [
+      { "name": "operand", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "$operand `:` type($operand) attr-dict",
     "hasCustomAssemblyFormat": true
   },
   {
@@ -55732,6 +55774,22 @@
     "hasCustomAssemblyFormat": true
   },
   {
+    "name": "spirv.GL.MatrixInverse",
+    "summary": "Compute the inverse of a matrix",
+    "description": "Result is the inverse of the operand. The operand x must be a square matrix\n    of floating-point type.\n\n    Result Type and the type of x must be the same type.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.GL.MatrixInverse %matrix : !spirv.matrix<4 x vector<4xf32>>\n    ```",
+    "operands": [
+      { "name": "matrix", "type": "SPIRV_GLSquareMatrixOf<SPIRV_Float>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_GLSquareMatrixOf<SPIRV_Float>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "$matrix attr-dict `:` type($matrix)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
     "name": "spirv.GL.NClamp",
     "summary": "Clamp x between min and max values, NaN-aware",
     "description": "Result is min(max(x, minVal), maxVal). The resulting value is poison if\n    minVal > maxVal. The semantics used by min() and max() are those of NMin\n    and NMax, so NaN arguments are considered missing.\n\n    The operands must all be a scalar or vector whose component type is\n    floating-point.\n\n    Result Type and the type of all operands must be the same type. Results are\n    computed per component.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.GL.NClamp %x, %min, %max : f32\n    %3 = spirv.GL.NClamp %x, %min, %max : vector<3xf16>\n    ```",
@@ -55812,6 +55870,19 @@
     "name": "spirv.GL.PackSnorm4x8",
     "summary": "Pack four-component vector of normalized 32-bit floats into a 32-bit integer",
     "description": "First, converts each component of the normalized floating-point value v into\n    8-bit integer values. These are then packed into the result.\n\n    The conversion for component c of v to fixed point is done as follows:\n\n    ```\n    round(clamp(c, -1, +1) * 127.0)\n    ```\n\n    The RelaxedPrecision Decoration only affects the conversion step of the instruction.\n\n    The first component of the vector is written to the least significant bits of the\n    output; the last component is written to the most significant bits.\n\n    The v operand must be a vector of 4 components whose type is a 32-bit floating-point.\n\n    Result Type must be a 32-bit integer type.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.GL.PackSnorm4x8 %1 : vector<4xf32> -> i32\n    ```",
+    "operands": [
+      { "name": "operand", "type": "VectorOfLengthAndType<[4], [SPIRV_Float32]>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_Int32" }
+    ],
+    "assemblyFormat": "attr-dict $operand `:` type($operand) `->` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.GL.PackUnorm4x8",
+    "summary": "Pack four-component vector of normalized 32-bit floats into a 32-bit integer",
+    "description": "First, converts each component of the normalized floating-point value v into\n    8-bit integer values. These are then packed into the result.\n\n    The conversion for component c of v to fixed point is done as follows:\n\n    ```\n    round(clamp(c, 0, 1) * 255.0)\n    ```\n\n    The RelaxedPrecision Decoration only affects the conversion step of the instruction.\n\n    The first component of the vector is written to the least significant bits of the\n    output; the last component is written to the most significant bits.\n\n    The v operand must be a vector of 4 components whose type is a 32-bit floating-point.\n\n    Result Type must be a 32-bit integer type.\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.GL.PackUnorm4x8 %1 : vector<4xf32> -> i32\n    ```",
     "operands": [
       { "name": "operand", "type": "VectorOfLengthAndType<[4], [SPIRV_Float32]>" }
     ],
@@ -65431,6 +65502,14 @@
     ]
   },
   {
+    "name": "test.alloc_buffer",
+    "summary": "An allocation operation other than `memref.alloc`",
+    "results": [
+      { "name": "memref", "type": "AnyMemRef" }
+    ],
+    "assemblyFormat": "attr-dict `:` type($memref)"
+  },
+  {
     "name": "test.alloc_with_multiple_results",
     "results": [
       { "name": "index", "type": "Index" },
@@ -65942,6 +66021,14 @@
     "results": [
       { "name": "res", "type": "AnyType" }
     ]
+  },
+  {
+    "name": "test.dealloc_buffer",
+    "summary": "Frees a buffer of `test.alloc_buffer`",
+    "operands": [
+      { "name": "memref", "type": "AnyMemRef" }
+    ],
+    "assemblyFormat": "$memref attr-dict `:` type($memref)"
   },
   {
     "name": "test.decode_jpeg",
@@ -113869,7 +113956,7 @@
   },
   {
     "name": "transform.apply_patterns.vector.lower_create_mask",
-    "description": "Indicates that vector create_mask-like operations should be lowered to\n    finer-grained vector primitives.",
+    "description": "Indicates that vector.create_mask and vector.constant_mask operations\n    should be lowered to finer-grained vector primitives.\n\n    This is usually a late step that is run after bufferization as part of the\n    process of lowering to e.g. LLVM or NVVM.",
     "assemblyFormat": "attr-dict"
   },
   {
@@ -116417,7 +116504,7 @@
   },
   {
     "name": "transform.structured.pack",
-    "description": "Pack a LinalgOp by applying a data tiling transformation on the op and\n    packing the operands according to the `packed_sizes` specification.\n\n    Iterator dimensions are tiled in their canonical order in the op spec.\n    Operands are packed according to the same canonical order of the op iterator\n    dimensions.\n\n    Specifying a packed size of 0 for an iterator removes it from consideration\n    for packing.\n\n    `linalg.pack` (resp. `linalg.unpack`) operations are inserted for the operands\n    (resp. results) that need to be packed (resp. unpacked) according to the\n    `packed_sizes` specification.\n\n    #### Example\n\n    Consider a `linalg.matmul` with indexing maps:\n    ```\n      //              M   N   K       M   K\n      // affine_map<(d0, d1, d2) -> (d0, d2)>\n      //                              K   N\n      // affine_map<(d0, d1, d2) -> (d2, d1)>\n      //                              M   N\n      // affine_map<(d0, d1, d2) -> (d0, d1)>\n      %0 = linalg.matmul  ins(%A, %B: tensor<?x?xf32>, tensor<?x?xf32>)\n                         outs(    %C: tensor<?x?xf32>)\n    ```\n\n    Specifying packed_sizes [2, 3, 4] results in tiling the iterator dimensions\n    M, N and K, in this order, in both the op and its operands.\n    ```\n      //              M   N   K   m   n   k       M   K   m   k\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d2, d3, d5)>\n      //                                          K   N   n   k\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d2, d1, d4, d5)>\n      //                                          M   N   m   n\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d1, d3, d4)>\n      %0 = linalg.generic_representing_some_higher_d_matmul\n            ins(%A, %B: tensor<?x?x2x4xf32>, tensor<?x?x4x3xf32>)\n           outs(    %C: tensor<?x?x2x3xf32>)\n    ```\n    In particular, note that the second operand `B` has shape `KxNxnxk` (and not\n    `KxNxkxn` as one could expect by looking **only** at the operand).\n\n    Other layouts can be obtained unsurprisingly from this canonical\n    transformation by composing the resulting operation with a\n    `transform.structured.pack_transpose` op.\n    This composition allows separating concerns and composes better compared\n    to adding additional permutation attributes to this transform op.\n\n    #### Return modes\n\n    This operation applies to a single Linalg op, otherwise it fails.\n    This operation may produce a definite failure if the packing fails for any\n    reason.\n\n    The returned handle point to the packed LinalgOp.",
+    "description": "Pack a LinalgOp by applying a data tiling transformation on the op and\n    packing the operands according to the `packed_sizes` specification.\n\n    Iterator dimensions are tiled in their canonical order in the op spec.\n    Operands are packed according to the same canonical order of the op iterator\n    dimensions.\n\n    Specifying a packed size of 0 for an iterator removes it from consideration\n    for packing.\n\n    `linalg.pack` (resp. `linalg.unpack`) operations are inserted for the operands\n    (resp. results) that need to be packed (resp. unpacked) according to the\n    `packed_sizes` specification.\n\n    #### Example\n\n    Consider a `linalg.matmul` with indexing maps:\n    ```\n      //              M   N   K       M   K\n      // affine_map<(d0, d1, d2) -> (d0, d2)>\n      //                              K   N\n      // affine_map<(d0, d1, d2) -> (d2, d1)>\n      //                              M   N\n      // affine_map<(d0, d1, d2) -> (d0, d1)>\n      %0 = linalg.matmul  ins(%A, %B: tensor<?x?xf32>, tensor<?x?xf32>)\n                         outs(    %C: tensor<?x?xf32>)\n    ```\n\n    Specifying packed_sizes [2, 3, 4] results in tiling the iterator dimensions\n    M, N and K, in this order, in both the op and its operands.\n    ```\n      //              M   N   K   m   n   k       M   K   m   k\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d2, d3, d5)>\n      //                                          K   N   n   k\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d2, d1, d4, d5)>\n      //                                          M   N   m   n\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d1, d3, d4)>\n      %0 = linalg.generic_representing_some_higher_d_matmul\n            ins(%A, %B: tensor<?x?x2x4xf32>, tensor<?x?x4x3xf32>)\n           outs(    %C: tensor<?x?x2x3xf32>)\n    ```\n    In particular, note that the second operand `B` has shape `KxNxnxk` (and not\n    `KxNxkxn` as one could expect by looking **only** at the operand).\n\n    Other layouts can be obtained unsurprisingly from this canonical\n    transformation by composing the resulting operation with a\n    `transform.structured.pack_transpose` op.\n    This composition allows separating concerns and composes better compared\n    to adding additional permutation attributes to this transform op.\n\n    #### Operands to pack\n\n    By default all operands are packed. If `operands_to_pack` is present, only\n    the listed operands are packed (inputs followed by outputs, zero based) are packed,\n    so an empty list packs none of them. The other operands keep their in-memory layout.\n    Instead, each packed dimension of size `D` with packed size `t` is reshaped\n    with a `tensor.expand_shape` into two adjacent dimensions `D/t x t`, and an\n    init is collapsed back after the op. These are the same outer and inner\n    dimensions that `linalg.pack` would create. However, unlike for `linalg.pack`,\n    inner and outer dimensions are interleaved (due to the semantics of\n    `tensor.expand_shape`) and no hence data movement is required.\n\n    In the example above, `operands_to_pack = [0, 1]` packs `A` and `B` as\n    before, while `C` is expanded instead:\n    ```\n      //                                          M   m   N   n\n      // affine_map<(d0, d1, d2, d3, d4, d5) -> (d0, d3, d1, d4)>\n      %C_exp = tensor.expand_shape %C [[0, 1], [2, 3]]\n          : tensor<?x?xf32> into tensor<?x2x?x3xf32>\n    ```\n\n    The packed sizes for unpacked operands may be statically specified.\n    Any static dimension must be a multiple of its packed size:\n    unlike `linalg.pack`, reshape cannot pad.\n    Dynamic dimensions cannot be checked, so they are rejected unless their packed\n    size is 1 or `assume_dynamic_dims_divisible` is set. When set, the payload guarantees\n    that each such dimension is a multiple of its packed size\n    (e.g., after `transform.structured.split`), otherwise, behavior is undefined.\n    The flag does not affect static dimensions. Operands with an encoding cannot be reshaped\n    and are rejected.\n\n    #### Return modes\n\n    This operation applies to a single Linalg op, otherwise it fails.\n    This operation may produce a definite failure if the packing fails for any\n    reason.\n\n    The returned handle point to the packed LinalgOp.",
     "operands": [
       { "name": "target", "type": "TransformHandleTypeInterface" },
       { "name": "packed_sizes", "type": "Variadic<TransformHandleTypeInterface>" }
@@ -116426,9 +116513,11 @@
       { "name": "packed_op", "type": "TransformHandleTypeInterface" }
     ],
     "attributes": [
-      { "name": "static_packed_sizes", "type": "DefaultValuedAttr<DenseI64ArrayAttr, {}>" }
+      { "name": "static_packed_sizes", "type": "DefaultValuedAttr<DenseI64ArrayAttr, {}>" },
+      { "name": "operands_to_pack", "type": "OptionalAttr<DenseI64ArrayAttr>" },
+      { "name": "assume_dynamic_dims_divisible", "type": "UnitAttr" }
     ],
-    "assemblyFormat": "$target\n    `packed_sizes` `=` custom<DynamicIndexList>($packed_sizes,\n                                                $static_packed_sizes) attr-dict\n    `:` functional-type(operands, results)"
+    "assemblyFormat": "$target\n    `packed_sizes` `=` custom<DynamicIndexList>($packed_sizes,\n                                                $static_packed_sizes)\n    (`operands_to_pack` `=` $operands_to_pack^)?\n    (`assume_dynamic_dims_divisible` $assume_dynamic_dims_divisible^)?\n    attr-dict\n    `:` functional-type(operands, results)"
   },
   {
     "name": "transform.structured.pack_greedily",
@@ -118856,7 +118945,7 @@
   {
     "name": "tt.reduce",
     "summary": "Reduction using generic combination algorithm",
-    "description": "The combiner and its callees may contain memory-effect-free operations,\n      `llvm.intr.assume`, `tt.assert`, and `tt.print`.\n      These operations must lower without shared-memory scratch.",
+    "description": "The combiner and its callees may contain memory-effect-free operations,\n      `llvm.intr.assume`, `tt.assert`, and `tt.print`.\n      These operations must lower without shared-memory scratch.\n\n      `in_thread_reduction` selects how register-resident values are combined\n      for each independent result during lowering. `tree` (the default)\n      preserves the target's existing tree-based lowering; `sequential` uses\n      one accumulator chain.",
     "operands": [
       { "name": "srcs", "type": "Variadic<TT_Tensor>" }
     ],
@@ -118864,7 +118953,8 @@
       { "name": "result", "type": "Variadic<TT_Type>" }
     ],
     "attributes": [
-      { "name": "axis", "type": "I32Attr" }
+      { "name": "axis", "type": "I32Attr" },
+      { "name": "in_thread_reduction", "type": "OptionalAttr<TT_InThreadReductionAttr{tree|sequential}>" }
     ],
     "regions": [
       { "name": "combineOp", "type": "SizedRegion<1>" }
@@ -119517,7 +119607,7 @@
   {
     "name": "ttg.thread_handoff",
     "summary": "distribute a scalar at the boundary of a thread region",
-    "description": "The source scalar is available in `source` and is copied to `destination`.\n    Lane and warp coordinates are relative to the enclosing warp-specialized\n    partition; CTA coordinates are relative to the cluster.\n    The destination may only widen the source domain. Lane transfers execute\n    with every lane of the destination warps participating. Cross-warp transfers\n    execute with all lanes and warps in each participating CTA. Cross-CTA\n    transfers broadcast from CTA zero to the full enclosing domain.\n    This operation may synchronize and must not be speculated or eliminated.",
+    "description": "Broadcast a scalar from warp zero to the full enclosing domain. If `source`\n    selects CTA zero, broadcast across the cluster. Otherwise each CTA\n    broadcasts its own value. Warp coordinates are relative to the enclosing\n    warp-specialized partition and CTA coordinates are relative to the cluster.\n    This operation may synchronize and must not be speculated or eliminated.",
     "operands": [
       { "name": "src", "type": "AnyTypeOf<[TT_Int, TT_Float, TT_Ptr]>" }
     ],
@@ -119525,13 +119615,12 @@
       { "name": "result", "type": "AnyTypeOf<[TT_Int, TT_Float, TT_Ptr]>" }
     ],
     "attributes": [
-      { "name": "source", "type": "ThreadDomainAttr" },
-      { "name": "destination", "type": "ThreadDomainAttr" }
+      { "name": "source", "type": "ThreadDomainAttr" }
     ],
     "traits": [
       { "type": "SameOperandsAndResultType" }
     ],
-    "assemblyFormat": "$src $source `->` $destination attr-dict `:` type($src)"
+    "assemblyFormat": "$src $source attr-dict `:` type($src)"
   },
   {
     "name": "ttg.thread_predicate",
@@ -119582,6 +119671,26 @@
     "summary": "implicit terminator from partition regions",
     "description": "The `ttg.warp_return` operation is the implicit terminator that ends the\n    partition regions of a `ttg.warp_specialize` op. It has no operands as these\n    regions cannot return anything.\n\n    TODO: Support returning uniform values from partition regions.",
     "assemblyFormat": "attr-dict"
+  },
+  {
+    "name": "ttg.warp_scope",
+    "summary": "preserve a compiler-generated warp scope during lowering",
+    "description": "All lanes of warp zero in each participating CTA execute the body.\n    Scalar memory accesses elect lane zero and broadcast their results.\n    Entry/exit synchronization remains outside the scope.\n    This wrapper survives control-flow lowering so memory operations can query\n    their enclosing scope, and is inlined after memory operations are lowered.",
+    "results": [
+      { "name": "results", "type": "Variadic<AnyType>" }
+    ],
+    "regions": [
+      { "name": "body", "type": "MinSizedRegion<1>" }
+    ],
+    "assemblyFormat": "(`->` `(` type($results)^ `)`)? $body attr-dict"
+  },
+  {
+    "name": "ttg.warp_scope_yield",
+    "summary": "yield results from a warp scope",
+    "operands": [
+      { "name": "values", "type": "Variadic<AnyType>" }
+    ],
+    "assemblyFormat": "($values^)? attr-dict (`:` type($values)^)?"
   },
   {
     "name": "ttg.warp_specialize",
@@ -119890,6 +119999,11 @@
       { "name": "scratch", "type": "TT_Ptr" }
     ],
     "assemblyFormat": "$scratch attr-dict `:` type($scratch)"
+  },
+  {
+    "name": "tti.experimental_gsan_fence_async_global",
+    "summary": "Copy the generic vector clock into this CTA's async proxy vector clock",
+    "assemblyFormat": "attr-dict"
   },
   {
     "name": "tti.experimental_gsan_grid_dependency_wait",
@@ -126429,7 +126543,7 @@
   {
     "name": "ttng.async_tma_copy_global_to_local",
     "summary": "copy data based on descriptor from global memory to local memory asynchronously",
-    "description": "This operation copies data from global memory to local memory\n    asynchronously. This is analogous to tt.load except the data is copied to\n    local memory pointed to by the memory descriptor instead of to a distributed\n    tensor. The copied data depends on the global memory descriptor pointed to\n    by `desc`.\n\n    The optional `cachePolicy` attribute accepts a generic `tt.cache_policy`\n    or an NVIDIA `ttng.cache_policy` with only an L2 eviction policy. Generic\n    first/last eviction policies apply to all lines (fraction 1.0). An absent\n    policy emits no cache hint. Explicit detailed L2 policies, including\n    `evict_normal`, are preserved. Cache modifiers, L1 policies, L2 prefetch\n    sizes, and volatile accesses are not supported. Hints do not change memory\n    effects or synchronization.\n\n    The tensor mode is determined by the descriptor type:\n    - tt.tensordesc: TILED mode - Regular tiled tensor memory access\n      - See: https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-tiled-mode\n    - ttng.tensordesc_im2col: IM2COL mode - Im2col mode for convolution-friendly access patterns\n      - In IM2COL mode, 'coord' is the coordinate in the input tensor\n        - For example, for a 4D tensor (NHWC), 'coord' is [batch_idx, channel_idx, h, w]\n      - In IM2COL mode, additional `offsets` must be provided (uint16 values)\n        - For 3D tensors (NWC): 1 offset (offset_w)\n        - For 4D tensors (NHWC): 2 offsets (offset_w, offset_h)\n        - For 5D tensors (NDHWC): 3 offsets (offset_w, offset_h, offset_d)\n        - General rule: number of offsets = coord.size() - 2\n      - See: https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-im2col-mode",
+    "description": "This operation copies data from global memory to local memory\n    asynchronously. This is analogous to tt.load except the data is copied to\n    local memory pointed to by the memory descriptor instead of to a distributed\n    tensor. The copied data depends on the global memory descriptor pointed to\n    by `desc`.\n\n    The optional `cachePolicy` attribute accepts a generic `tt.cache_policy`\n    or an NVIDIA `ttng.cache_policy` with only an L2 eviction policy. Generic\n    first/last eviction policies apply to all lines (fraction 1.0). An absent\n    policy emits no cache hint. Explicit detailed L2 policies, including\n    `evict_normal`, are preserved. Cache modifiers, L1 policies, L2 prefetch\n    sizes, and volatile accesses are not supported. Hints do not change memory\n    effects or synchronization.\n\n    The tensor mode is determined by the descriptor type:\n    - tt.tensordesc: TILED mode - Regular tiled tensor memory access\n      - See: https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-tiled-mode\n    - ttng.tensordesc_im2col: IM2COL mode - Im2col mode for convolution-friendly access patterns\n      - In IM2COL mode, 'coord' is the coordinate in the input tensor\n        - For example, for a 4D tensor (NHWC), 'coord' is [batch_idx, channel_idx, h, w]\n      - In IM2COL mode, additional `offsets` must be provided (uint16 values)\n        - For 3D tensors (NWC): 1 offset (offset_w)\n        - For 4D tensors (NHWC): 2 offsets (offset_w, offset_h)\n        - For 5D tensors (NDHWC): 3 offsets (offset_w, offset_h, offset_d)\n        - General rule: number of offsets = coord.size() - 2\n      - See: https://docs.nvidia.com/cuda/parallel-thread-execution/#tensor-im2col-mode\n\n    `reportValidity` selects an optional TMA validity-reporting mechanism and\n    does not support two-CTA TMA mode. The conditonal phase in the provided barrier is\n    flipped when the loaded data is deemed to be valid - when a bit pattern encoding an\n    invalid value does not match none of sampled elements in the loaded data.\n    The supported modes inspect:\n    - `per_16B_fp32`: one sampled FP32 element per aligned 16-byte chunk,\n      matching the `-0` bit pattern `0x80000000`.\n    - `per_16B_fp16`: one sampled FP16 element per aligned 16-byte chunk,\n      matching the `-0` bit pattern `0x8000`.\n    - `per_16B_fp8`: one sampled FP8 element per aligned 16-byte chunk,\n      matching `0x80`.\n    - `per_16B_fp4`: one sampled FP4 element per aligned 16-byte chunk,\n      matching `0x8`.\n    - `per_elem_1B`: every byte, matching `0xff`.",
     "operands": [
       { "name": "desc", "type": "TT_AnyTensorDescType" },
       { "name": "coord", "type": "Variadic<I32>" },
@@ -126441,12 +126555,13 @@
     "attributes": [
       { "name": "multicast", "type": "UnitAttr" },
       { "name": "cachePolicy", "type": "OptionalAttr<AnyAttr>" },
-      { "name": "isVolatile", "type": "DefaultValuedAttr<BoolAttr, false>" }
+      { "name": "isVolatile", "type": "DefaultValuedAttr<BoolAttr, false>" },
+      { "name": "reportValidity", "type": "DefaultValuedAttr<TT_ReportValidityAttr{none|per_16B_fp32|per_16B_fp16|per_16B_fp8|per_16B_fp4|per_elem_1B}, triton::ReportValidity::NONE>" }
     ],
     "traits": [
       { "type": "AttrSizedOperandSegments" }
     ],
-    "assemblyFormat": "$desc `[` $coord `]` (`offsets` `=` `[` $offsets^ `]`)? $result `,` $barrier `,` $pred\n    attr-dict `:` qualified(type($desc)) `,` qualified(type($barrier)) `->` qualified(type($result))"
+    "assemblyFormat": "$desc `[` $coord `]` (`offsets` `=` `[` $offsets^ `]`)? $result `,` $barrier `,` $pred\n    oilist(`reportValidity` `=` $reportValidity)\n    attr-dict `:` qualified(type($desc)) `,` qualified(type($barrier)) `->` qualified(type($result))"
   },
   {
     "name": "ttng.async_tma_copy_local_to_global",
@@ -126538,6 +126653,21 @@
     "assemblyFormat": "$alloc `,` $size attr-dict `,` $pred `:` qualified(type($alloc))"
   },
   {
+    "name": "ttng.barrier_test_wait_report",
+    "summary": "test primary mbarrier completion and retrieve its report",
+    "description": "Performs a single non-blocking test of the requested primary mbarrier phase\n    and returns both its completion predicate and report predicate as scalar\n    `i1` values.\n\n    This operation is supported only when `ttg.num-ctas` is 1. Its predicate\n    must be uniform among the participating threads. Completion is reduced\n    across the execution region and is true only when every participating\n    thread observes completion. The report predicate is zero unless completion\n    is true. Participating warps must execute convergently.",
+    "operands": [
+      { "name": "alloc", "type": "TTG_MemDescType" },
+      { "name": "phase", "type": "I32" },
+      { "name": "pred", "type": "Optional<I1>" }
+    ],
+    "results": [
+      { "name": "waitComplete", "type": "I1" },
+      { "name": "reportPredicate", "type": "I1" }
+    ],
+    "assemblyFormat": "$alloc `,` $phase (`,` $pred^)? attr-dict `:` qualified(type($alloc))\n    `->` `(` type($waitComplete) `,` type($reportPredicate) `)`"
+  },
+  {
     "name": "ttng.clc_get_program_id",
     "summary": "Get program ID coordinate from CLC response",
     "description": "Decodes the CLC response to get the program ID coordinate of the\n    canceled cluster. The dim attribute specifies which dimension (0=x, 1=y, 2=z).",
@@ -126612,6 +126742,11 @@
   },
   {
     "name": "ttng.cluster_wait",
+    "assemblyFormat": "attr-dict"
+  },
+  {
+    "name": "ttng.fence_async_global",
+    "summary": "Order generic and async proxy accesses to global memory",
     "assemblyFormat": "attr-dict"
   },
   {
@@ -126881,17 +127016,20 @@
   {
     "name": "ttng.wait_barrier",
     "summary": "wait until the mbarrier phase completes.",
-    "description": "Blocks the program progress until the mbarrier object in `alloc` completes\n    its current phase.\n\n    This lowers a waitloop using PTX instruction\n    mbarrier.try_wait.parity.shared::cta.b64.\n\n    Accepts an optional list of memory dependencies. If present, it is assumed\n    that any of the dependencies may be accessed until the barrier completes.\n\n    The barrier behavior is described here:\n    https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-asynchronous-copy-completion-mechanisms",
+    "description": "Blocks the program progress until the mbarrier object in `alloc` completes\n    the requested phase.\n\n    This lowers a waitloop using PTX instruction\n    mbarrier.try_wait.parity.shared::cta.b64.\n\n    `phase` is the phase/parity value to wait for. `phaseType` selects either\n    the barrier's primary phase or its conditional phase. In particular, the latter\n    is used by TMA report-validity operations.\n\n    Accepts an optional list of memory dependencies. If present, it is assumed\n    that any of the dependencies may be accessed until the barrier completes.\n\n    The barrier behavior is described here:\n    https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-asynchronous-copy-completion-mechanisms",
     "operands": [
       { "name": "alloc", "type": "TTG_MemDescType" },
       { "name": "phase", "type": "I32" },
       { "name": "pred", "type": "Optional<I1>" },
       { "name": "deps", "type": "Variadic<TTG_MemDescType>" }
     ],
+    "attributes": [
+      { "name": "phaseType", "type": "DefaultValuedAttr<TTNG_MBarrierPhaseTypeAttr{primary|conditional}, ::mlir::triton::nvidia_gpu::MBarrierPhaseType::PRIMARY>" }
+    ],
     "traits": [
       { "type": "AttrSizedOperandSegments" }
     ],
-    "assemblyFormat": "$alloc `,` $phase (`,` $pred^)? (`deps` $deps^)?\n    attr-dict `:` qualified(type($alloc)) (`,` type($deps)^)?"
+    "assemblyFormat": "$alloc `,` $phase (`,` $pred^)? (`,` $phaseType^)? (`deps` $deps^)?\n    attr-dict `:` qualified(type($alloc)) (`,` type($deps)^)?"
   },
   {
     "name": "ttng.warp_group_dot",
@@ -139784,6 +139922,57 @@
     "assemblyFormat": "$lhs $rhs `:` type($lhs) attr-dict"
   },
   {
+    "name": "x86.ace.block_scale_init",
+    "summary": "Initialize Block Scale Register",
+    "description": "Initializes the implicit Block Scale Register (BSR), setting all 128\n    scale bytes to 0x7F (the E8M0 encoding of 1.0).\n\n    BSR holds the block scales read by the FP8 `x86.ace.tile_mulf` and\n    scaled INT8 `x86.ace.tile_muli` variants (the `top4mx*` instructions);\n    their `scale_sel` groups pick which scales are applied.\n\n    The operation is eventually lowered into the LLVM intrinsic\n    `llvm.x86.acev1.bsr0init`, which is selected to the `BSRINIT`\n    machine instruction.\n\n    Example:\n\n    ```mlir\n      x86.ace.block_scale_init\n    ```",
+    "assemblyFormat": "attr-dict"
+  },
+  {
+    "name": "x86.ace.tile_mulf",
+    "summary": "tile outer-product multiplication operation (floating-point)",
+    "description": "Computes the outer-product of two floating-point vectors and\n    accumulates the result into an F32 AMX tile accumulator. Supports\n    \"f32 <- bf16 x bf16\" with 32-element vectors and\n    \"f32 <- f8E5M2/f8E4M3FN x f8E5M2/f8E4M3FN\" with 64-element vectors and\n    block scales from BSR.\n\n    The accumulator must have the fixed ACE tile shape of 16 rows x 64 bytes,\n    i.e. `!x86.amx.tile<16x16xf32>`.\n\n    Each input holds 16 groups of K consecutive elements (K = 2 for BF16,\n    K = 4 for FP8), i.e. a K-packed (VNNI-style) 16xK slice: group `i` of\n    `lhs` feeds accumulator row `i` and group `j` of `rhs` feeds\n    accumulator column `j`:\n\n    ```\n    acc[i][j] += sum(k < K) lhs[i * K + k] * rhs[j * K + k]\n    ```\n\n    The operation is eventually lowered into one of the \"top2bf16ps\",\n    \"top4mxbf8ps\", \"top4mxhf8ps\", \"top4mxbhf8ps\", or \"top4mxhbf8ps\"\n    instructions, selected from the `lhs`/`rhs` element types.\n\n    Example:\n\n    ```mlir\n      %0 = x86.ace.tile_mulf %lhs, %rhs, %acc\n        : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>\n      %1 = x86.ace.tile_mulf %a, %b, %acc scale_sel(1, 2)\n        : vector<64xf8E5M2>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>\n    ```",
+    "operands": [
+      { "name": "lhs", "type": "VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>" },
+      { "name": "rhs", "type": "VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>" },
+      { "name": "acc", "type": "AMXTileF32" }
+    ],
+    "results": [
+      { "name": "res", "type": "AMXTileF32" }
+    ],
+    "attributes": [
+      { "name": "lhsScaleGroup", "type": "OptionalAttr<ConfinedAttr<I8Attr, [IntNonNegative, IntMaxValue<3>]>>" },
+      { "name": "rhsScaleGroup", "type": "OptionalAttr<ConfinedAttr<I8Attr, [IntNonNegative, IntMaxValue<3>]>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['acc', 'res']>" }
+    ],
+    "assemblyFormat": "$lhs `,` $rhs `,` $acc (`scale_sel` `(` $lhsScaleGroup^ `,` $rhsScaleGroup `)`)? attr-dict `:` qualified(type($lhs)) `,` qualified(type($rhs)) `,` qualified(type($acc))"
+  },
+  {
+    "name": "x86.ace.tile_muli",
+    "summary": "tile outer-product multiplication operation (integer)",
+    "description": "Computes the outer-product of two INT8 vectors and accumulates the\n    result into an AMX tile accumulator.\n\n    The operation accepts two 64-element INT8 vectors (`lhs` and `rhs`) and\n    an AMX tile accumulator (`acc`). It produces an updated tile containing\n    the accumulated outer-product result. The accumulator must have the fixed\n    ACE tile shape of 16 rows x 64 bytes (`16x16xi32` or `16x16xf32`).\n\n    The operand layout matches `x86.ace.tile_mulf` with K = 4: each input\n    holds 16 groups of 4 consecutive bytes, and\n    `acc[i][j] += sum(k < 4) lhs[i * 4 + k] * rhs[j * 4 + k]`.\n   \n    Without `scale_sel`, the accumulator is I32 and inputs are sign-extended\n    unless marked `zext`. The operation is eventually lowered into one of the\n    \"top4bssd\", \"top4bsud\", \"top4busd\", or \"top4buud\" instructions.\n\n    With `scale_sel(lhsGroup, rhsGroup)`, both inputs are signed MX INT8\n    values scaled by the selected BSR scale groups (see `x86.ace.tile_mulf`\n    for their encoding), and the accumulator is F32. `zext` is not allowed.\n    The operation is lowered into the \"top4mxbssps\" instruction.\n\n    Example:\n\n    ```mlir\n      %0 = x86.ace.tile_muli %lhs, %rhs, %acc\n        : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>\n      %1 = x86.ace.tile_muli %lhs, %rhs, %facc scale_sel(1, 2)\n        : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xf32>\n    ```",
+    "operands": [
+      { "name": "lhs", "type": "VectorOfLengthAndType<[64], [I8]>" },
+      { "name": "rhs", "type": "VectorOfLengthAndType<[64], [I8]>" },
+      { "name": "acc", "type": "AnyTypeOf<[AMXTileI32, AMXTileF32]>" }
+    ],
+    "results": [
+      { "name": "res", "type": "AnyTypeOf<[AMXTileI32, AMXTileF32]>" }
+    ],
+    "attributes": [
+      { "name": "isZextLhs", "type": "UnitAttr" },
+      { "name": "isZextRhs", "type": "UnitAttr" },
+      { "name": "lhsScaleGroup", "type": "OptionalAttr<ConfinedAttr<I8Attr, [IntNonNegative, IntMaxValue<3>]>>" },
+      { "name": "rhsScaleGroup", "type": "OptionalAttr<ConfinedAttr<I8Attr, [IntNonNegative, IntMaxValue<3>]>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['lhs', 'rhs']>" },
+      { "type": "AllTypesMatch<['acc', 'res']>" }
+    ],
+    "assemblyFormat": "$lhs (`zext` $isZextLhs^)? `,` $rhs (`zext` $isZextRhs^)? `,` $acc (`scale_sel` `(` $lhsScaleGroup^ `,` $rhsScaleGroup `)`)? attr-dict `:` qualified(type($lhs)) `,` qualified(type($rhs)) `,` qualified(type($acc))"
+  },
+  {
     "name": "x86.amx.tile_load",
     "summary": "tile load operation",
     "description": "Loads a tile from memory defined by a `base` and `indices`, with the\n    shape defined by the 2-dim vector type of the result.\n    The tile's rows are populated by reading contiguous elements starting\n    at the `base`. For each tile row, the `base` is incremented by `stride`\n    number of elements.\n\n    The tile is loaded using the following indexing scheme:\n\n    ```\n    for row in enumerate(tile_rows):\n      mem_row = base[i0, i1, ..., iN + row * stride]\n      for col in enumerate(tile_cols):\n        tile[row, col] = mem_row[col]\n    ```\n\n    If the `stride` is not provided, then the `base` buffer must be at least\n    2-dimensional, and the `stride` is automatically inferred and corresponds\n    to the stride of the buffer's second innermost dimension.\n\n    The operation is eventually lowered into the \"tileloadd\" instruction\n    with the corresponding tile configuration.\n\n    With the write memory effect, each `x86.amx.tile_load` operation serves as\n    a compilation hint to use a separate tile register.\n\n    Example:\n\n    ```mlir\n      // Tile load from a 2-D memref with implicit stride.\n      %0 = x86.amx.tile_load %arg0[%c0, %c0] : memref<?x?xi8> into !x86.amx.tile<16x64xi8>\n\n      // Tile load from a 1-D memref with explicit stride.\n      %0 = x86.amx.tile_load %arg0[%c0], %stride : memref<?xi8> into !x86.amx.tile<16x64xi8>\n    ```",
@@ -139799,6 +139988,19 @@
       { "type": "AttrSizedOperandSegments" }
     ],
     "assemblyFormat": "$base `[` $indices `]` (`,` $stride^ )? attr-dict`:` type($base) `into` qualified(type($res))"
+  },
+  {
+    "name": "x86.amx.tile_mov_row",
+    "summary": "Extract one AMX tile row as vector.",
+    "description": "Extracts a single row from an AMX tile and returns it as a 512-bit vector\n  with the tile's element type.\n\n  The operation takes the source AMX tile (`tile`) and the zero-based row\n  offset (`rowIndex`) of the row to extract. The tile dimensions passed to\n  the intrinsic are derived from the tile type.\n\n  Following the `TILEMOVROW` semantics, bytes past the tile's row width are\n  zero and a row offset past the tile's rows yields an all-zero vector. A\n  constant out-of-bounds row offset is not allowed.\n\n  Example:\n  ```mlir\n      %0 = x86.amx.tile_mov_row %tile[%row]\n        : !x86.amx.tile<16x16xf32> -> vector<16xf32>\n  ```\n  ```mlir\n      %1 = x86.amx.tile_mov_row %tile[%row]\n        : !x86.amx.tile<16x16xbf16> -> vector<16xbf16>\n  ```",
+    "operands": [
+      { "name": "tile", "type": "AnyAMXTile" },
+      { "name": "rowIndex", "type": "Index" }
+    ],
+    "results": [
+      { "name": "result", "type": "VectorOfRankAndType<[1], [F32, F16, BF16, I32, I8, F8E4M3FN, F8E5M2]>" }
+    ],
+    "assemblyFormat": "$tile `[` $rowIndex `]` attr-dict `:`\n    qualified(type($tile)) `->` type($result)"
   },
   {
     "name": "x86.amx.tile_mulf",
@@ -142207,7 +142409,7 @@
   {
     "name": "xtile.barrier",
     "summary": "Syncs this program with the matching programs on peer GPUs.",
-    "description": "Signals matching programs on peer GPUs and waits for their signals so\n    earlier writes are visible to peers after the barrier. Mirrors\n    `triton_xla.block_barrier`; `world_size` is the size of `signal_buffers`.\n\n    The signal value is `epoch + barrier_index`, where `epoch` comes from\n    `xtile.kernel_epoch` and each barrier takes the next index (0, 1, ...).\n\n    `barrier_mode` picks the peers (full rules on `triton_xla.block_barrier`):\n    - `symmetric`: `pid` syncs with `pid` on every GPU (`signal_slot` omitted,\n      `signal_stride = 0`).\n    - `consumer_symmetric`, `producer_symmetric`, `pairwise_symmetric`:\n      programs `signal_stride` apart share a tile, identified by `signal_slot`\n      in `[0, world_size)` (`signal_stride > 0` and `signal_slot` required).\n\n    May sit in nested regions (not inside loops, since `barrier_index` is\n    static) and must use the entry function's signal buffer and rank. Barriers\n    on the same program cannot mix `pairwise_symmetric` or `consumer_symmetric`\n    with another mode or a different `signal_stride`. Declares no memory\n    effects (MLIR assumes unknown effects).\n\n    Example (2 GPUs):\n\n    ```mlir\n    xtile.barrier %signal, %rank, %epoch, %slot <barrier_mode =\n        pairwise_symmetric, signal_stride = 8, barrier_index = 0>\n        : memref<2xi64>\n    ```",
+    "description": "Signals matching programs on peer GPUs and waits for their signals so\n    earlier writes are visible to peers after the barrier. Mirrors\n    `triton_xla.block_barrier`; `world_size` is the size of `signal_buffers`.\n\n    The signal value is `epoch * num_barriers + barrier_index`, where `epoch`\n    comes from `xtile.kernel_epoch`, each barrier takes the next index\n    (0, 1, ...), and `num_barriers` is the largest index in the entry function\n    plus 1. For example, with 2 barriers the first launch signals 2, 3 and the\n    second launch signals 4, 5. Signals are 32-bit, so `barrier_index` is below\n    INT32_MAX (so `num_barriers` fits in i32) and `signal_stride * world_size`\n    must fit in i32.\n\n    `barrier_mode` picks the peers (full rules on `triton_xla.block_barrier`):\n    - `symmetric`: `pid` syncs with `pid` on every GPU (`signal_slot` omitted,\n      `signal_stride = 0`).\n    - `consumer_symmetric`, `producer_symmetric`, `pairwise_symmetric`:\n      programs `signal_stride` apart share a tile, identified by `signal_slot`\n      in `[0, world_size)` (`signal_stride > 0` and `signal_slot` required).\n\n    May sit in nested regions (not inside loops, since `barrier_index` is\n    static) and must use the entry function's signal buffer and rank. Barriers\n    on the same program cannot mix `pairwise_symmetric` or `consumer_symmetric`\n    with another mode or a different `signal_stride`. Declares no memory\n    effects (MLIR assumes unknown effects).\n\n    Example (2 GPUs):\n\n    ```mlir\n    xtile.barrier %signal, %rank, %epoch, %slot <barrier_mode =\n        pairwise_symmetric, signal_stride = 8, barrier_index = 0>\n        : memref<2xi64>\n    ```",
     "operands": [
       { "name": "signal_buffers", "type": "MemRefRankOf<[I64], [1]>" },
       { "name": "rank", "type": "Index" },
@@ -142216,8 +142418,8 @@
     ],
     "attributes": [
       { "name": "barrier_mode", "type": "XTile_BarrierModeAttr{symmetric|consumer_symmetric|producer_symmetric|pairwise_symmetric}" },
-      { "name": "signal_stride", "type": "DefaultValuedOptionalAttr<ConfinedAttr<I64Attr, [ IntNonNegative ]>, 0>" },
-      { "name": "barrier_index", "type": "ConfinedAttr<I64Attr, [IntNonNegative]>" }
+      { "name": "signal_stride", "type": "DefaultValuedOptionalAttr<ConfinedAttr<I32Attr, [ IntNonNegative ]>, 0>" },
+      { "name": "barrier_index", "type": "ConfinedAttr<I32Attr, [IntNonNegative, IntMaxValue<2147483646>]>" }
     ],
     "assemblyFormat": "$signal_buffers `,` $rank `,` $epoch (`,` $signal_slot^)? prop-dict\n    attr-dict `:` type($signal_buffers)"
   },
@@ -142352,8 +142554,8 @@
     "summary": "One phase of a kernel that runs in stages.",
     "description": "Holds the ops of one phase of a staged kernel. Phases pass data to each\n    other only through memory. An `xtile.barrier` goes between two phases when\n    the later one reads what the earlier one wrote on a peer GPU; it orders\n    memory only between the programs synced by its `barrier_mode`.\n\n    Only programs with a pid in `[pid_offset, pid_offset + num_pids)` run the\n    body. The block argument is the phase-local pid, `pid - pid_offset`. For\n    example, with `pid_offset = 8` and `num_pids = 4`, pids in `[8, 12)` run\n    with local pids in `[0, 4)` (e.g., pid `10` gets local pid `2`), while\n    pids in `[0, 8)` and `[12, grid_size)` skip it.\n\n    The body may use values defined above it (buffers, rank, epoch), but it\n    should use the block argument instead of the entry function's pid. Phases\n    sit directly in the entry function, so they never nest. Lowering always\n    inlines the body.\n\n    `output_tiles` (one tile per root) and `num_tiles_per_pid` (tiles per pid\n    in this phase) record the tiling of a tiled phase; both are omitted on\n    barrier phases.\n\n    Example:\n\n    ```mlir\n    xtile.phase <pid_offset = 0, num_pids = 4, output_tiles = [array<i64: 16>], num_tiles_per_pid = 2> {\n    ^bb0(%local_pid: index):\n      ...\n    }\n    ```",
     "attributes": [
-      { "name": "pid_offset", "type": "ConfinedAttr<I64Attr, [IntNonNegative]>" },
-      { "name": "num_pids", "type": "ConfinedAttr<I64Attr, [IntPositive]>" },
+      { "name": "pid_offset", "type": "ConfinedAttr<I32Attr, [IntNonNegative]>" },
+      { "name": "num_pids", "type": "ConfinedAttr<I32Attr, [IntPositive]>" },
       { "name": "output_tiles", "type": "OptionalAttr<TypedArrayAttrBase<DenseI64ArrayAttr, list of tile sizes, one per root>>" },
       { "name": "num_tiles_per_pid", "type": "OptionalAttr<ConfinedAttr<I64Attr, [ IntPositive ]>>" }
     ],
