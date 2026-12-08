@@ -1185,7 +1185,8 @@
         { "name": "attn_qkv" }
       ],
       "output": [
-        { "name": "output_norm", "type": "LAYER_NORM", "category": "Normalization" }
+        { "name": "output_norm", "type": "LAYER_NORM", "category": "Normalization" },
+        { "name": "output" }
       ]
     }
   },
@@ -1205,7 +1206,8 @@
         { "name": "attn_qkv" }
       ],
       "output": [
-        { "name": "output_norm", "type": "LAYER_NORM", "category": "Normalization" }
+        { "name": "output_norm", "type": "LAYER_NORM", "category": "Normalization" },
+        { "name": "output" }
       ]
     }
   },
