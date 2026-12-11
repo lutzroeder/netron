@@ -8104,6 +8104,8 @@
     "target":   "bfloat16.pbtxt",
     "source":   "https://github.com/lutzroeder/netron/files/9540969/bfloat16.pbtxt.zip[bfloat16.pbtxt]",
     "format":   "TensorFlow Graph",
+    "assert":   "model.modules[0].nodes[0].inputs[0].value[0].initializer.values == '0,192,128,191,0,0,128,63,0,64'",
+    "tags":     "validation",
     "link":     "https://github.com/lutzroeder/netron/issues/187"
   },
   {
