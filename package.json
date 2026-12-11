@@ -6,8 +6,8 @@
         "email": "lutzroeder@users.noreply.github.com",
         "url": "https://www.lutzroeder.com"
     },
-    "version": "9.3.9",
-    "date": "2026-12-04 19:15:29",
+    "version": "9.4.0",
+    "date": "2026-12-11 21:53:21",
     "description": "Visualizer for neural network, deep learning, and machine learning models",
     "license": "MIT",
     "repository": "lutzroeder/netron",
