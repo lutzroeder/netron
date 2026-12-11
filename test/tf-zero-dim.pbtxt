@@ -1,0 +1,21 @@
+node {
+  name: "empty"
+  op: "Placeholder"
+  attr { key: "dtype" value { type: DT_FLOAT } }
+  attr { key: "shape" value { shape { dim { size: 2 } dim { size: 0 } } } }
+  attr { key: "_output_shapes" value { list { shape { dim { size: 2 } dim { size: 0 } } } } }
+}
+node {
+  name: "dynamic"
+  op: "Placeholder"
+  attr { key: "dtype" value { type: DT_FLOAT } }
+  attr { key: "shape" value { shape { dim { size: 2 } dim { size: -1 } } } }
+  attr { key: "_output_shapes" value { list { shape { dim { size: 2 } dim { size: -1 } } } } }
+}
+node {
+  name: "sum"
+  op: "AddV2"
+  input: "empty"
+  input: "dynamic"
+  attr { key: "T" value { type: DT_FLOAT } }
+}

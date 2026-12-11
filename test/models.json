@@ -8451,6 +8451,15 @@
     "link":     "https://github.com/tensorflow/tensorflow/issues/9169"
   },
   {
+    "target":   "test/tf-zero-dim.pbtxt",
+    "format":   "TensorFlow Graph",
+    "assert":   [
+      "model.modules[0].inputs[0].value[0].type == 'float32[2,0]'",
+      "model.modules[0].inputs[1].value[0].type == 'float32[2,?]'"
+    ],
+    "tags":     "validation"
+  },
+  {
     "type":     "tfjs",
     "target":   "air-time-model/air-time-model.json",
     "source":   "https://github.com/lutzroeder/netron/files/3170424/air-time-model.json.zip[air-time-model.json]",

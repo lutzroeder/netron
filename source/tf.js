@@ -1269,16 +1269,10 @@ tf.TensorShape = class {
             if (shape.unknown_rank) {
                 this.dimensions = null;
             } else if (Array.isArray(shape.dim)) {
-                if (shape.dim.length === 0) {
-                    this.dimensions = [];
-                } else if (shape.dim.length === 1 && !shape.dim[0].size) {
-                    this.dimensions = [0];
-                } else {
-                    this.dimensions = shape.dim.map((dim) => {
-                        const size = dim.size && dim.size.toNumber ? dim.size.toNumber() : dim.size;
-                        return size && size !== -1 ? size : '?';
-                    });
-                }
+                this.dimensions = shape.dim.map((dim) => {
+                    const size = typeof dim.size === 'bigint' ? dim.size.toNumber() : dim.size;
+                    return Number.isInteger(size) && size >= 0 ? size : '?';
+                });
             }
         }
     }
@@ -1294,7 +1288,7 @@ tf.TensorShape = class {
         if (this.dimensions.length === 0) {
             return '';
         }
-        return `[${this.dimensions.map((dim) => (dim && dim !== -1) ? dim.toString() : '?').join(',')}]`;
+        return `[${this.dimensions.join(',')}]`;
     }
 };
 
