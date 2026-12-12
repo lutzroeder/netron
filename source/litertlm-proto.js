@@ -98,7 +98,7 @@ litert.lm.proto.PromptTemplates.prototype.system = null;
 litert.lm.proto.ToolCallConfig = class ToolCallConfig {
 
     get syntax_config() {
-        litert.lm.proto.ToolCallConfig.syntax_configSet = litert.lm.proto.ToolCallConfig.syntax_configSet || new Set(["regex_syntax", "fc_syntax"]);
+        litert.lm.proto.ToolCallConfig.syntax_configSet = litert.lm.proto.ToolCallConfig.syntax_configSet || new Set(["regex_syntax", "fc_syntax", "json_syntax"]);
         return Object.keys(this).find((key) => litert.lm.proto.ToolCallConfig.syntax_configSet.has(key) && this[key] !== null);
     }
 
@@ -119,6 +119,9 @@ litert.lm.proto.ToolCallConfig = class ToolCallConfig {
                     break;
                 case 4:
                     message.fc_syntax = litert.lm.proto.ToolCallConfig.FcSyntax.decode(reader, reader.uint32());
+                    break;
+                case 5:
+                    message.json_syntax = litert.lm.proto.ToolCallConfig.JsonSyntax.decode(reader, reader.uint32());
                     break;
                 default:
                     reader.skipType(tag & 7);
@@ -180,6 +183,54 @@ litert.lm.proto.ToolCallConfig.FcSyntax = class FcSyntax {
 
 litert.lm.proto.ToolCallConfig.FcSyntax.prototype.escape_tag = "";
 
+litert.lm.proto.ToolCallConfig.JsonSyntax = class JsonSyntax {
+
+    static decode(reader, length) {
+        const message = new litert.lm.proto.ToolCallConfig.JsonSyntax();
+        const end = length === undefined ? reader.length : reader.position + length;
+        while (reader.position < end) {
+            const tag = reader.uint32();
+            switch (tag >>> 3) {
+                case 1:
+                    message.payload_marker = reader.string();
+                    break;
+                default:
+                    reader.skipType(tag & 7);
+                    break;
+            }
+        }
+        return message;
+    }
+};
+
+litert.lm.proto.ToolCallConfig.JsonSyntax.prototype.payload_marker = "";
+
+litert.lm.proto.TextContentConfig = class TextContentConfig {
+
+    static decode(reader, length) {
+        const message = new litert.lm.proto.TextContentConfig();
+        const end = length === undefined ? reader.length : reader.position + length;
+        while (reader.position < end) {
+            const tag = reader.uint32();
+            switch (tag >>> 3) {
+                case 1:
+                    message.start = reader.string();
+                    break;
+                case 2:
+                    message.end = reader.string();
+                    break;
+                default:
+                    reader.skipType(tag & 7);
+                    break;
+            }
+        }
+        return message;
+    }
+};
+
+litert.lm.proto.TextContentConfig.prototype.start = "";
+litert.lm.proto.TextContentConfig.prototype.end = "";
+
 litert.lm.proto.LlmMetadata = class LlmMetadata {
 
     constructor() {
@@ -238,6 +289,9 @@ litert.lm.proto.LlmMetadata = class LlmMetadata {
                 case 15:
                     message.tool_call_config = litert.lm.proto.ToolCallConfig.decode(reader, reader.uint32());
                     break;
+                case 16:
+                    message.text_content_config = litert.lm.proto.TextContentConfig.decode(reader, reader.uint32());
+                    break;
                 default:
                     reader.skipType(tag & 7);
                     break;
@@ -260,6 +314,7 @@ litert.lm.proto.LlmMetadata.prototype.supports_function_calling = false;
 litert.lm.proto.LlmMetadata.prototype.pad_token = null;
 litert.lm.proto.LlmMetadata.prototype.min_runtime_version = "";
 litert.lm.proto.LlmMetadata.prototype.tool_call_config = null;
+litert.lm.proto.LlmMetadata.prototype.text_content_config = null;
 
 litert.lm.proto.LlmMetadata.TfLiteModelType = {
     "TF_LITE_MODEL_TYPE_UNSPECIFIED": 0,
