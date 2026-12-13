@@ -192,7 +192,7 @@
   },
   {
     "name": "sklearn.calibration.CalibratedClassifierCV",
-    "description": "Calibrate probabilities using isotonic, sigmoid, or temperature scaling.\n\nThis class uses cross-validation to both estimate the parameters of a\nclassifier and subsequently calibrate a classifier. With\n`ensemble=True`, for each cv split it\nfits a copy of the base estimator to the training subset, and calibrates it\nusing the testing subset. For prediction, predicted probabilities are\naveraged across these individual calibrated classifiers. When\n`ensemble=False`, cross-validation is used to obtain unbiased predictions,\nvia :func:`~sklearn.model_selection.cross_val_predict`, which are then\nused for calibration. For prediction, the base estimator, trained using all\nthe data, is used. This is the prediction method implemented when\n`probabilities=True` for :class:`~sklearn.svm.SVC` and :class:`~sklearn.svm.NuSVC`\nestimators (see :ref:`User Guide <scores_probabilities>` for details).\n\nAlready fitted classifiers can be calibrated by wrapping the model in a\n:class:`~sklearn.frozen.FrozenEstimator`. In this case all provided\ndata is used for calibration. The user has to take care manually that data\nfor model fitting and calibration are disjoint.\n\nThe calibration is based on the :term:`decision_function` method of the\n`estimator` if it exists, else on :term:`predict_proba`.\n\nRead more in the :ref:`User Guide <calibration>`.\nIn order to learn more on the CalibratedClassifierCV class, see the\nfollowing calibration examples:\n:ref:`sphx_glr_auto_examples_calibration_plot_calibration.py`,\n:ref:`sphx_glr_auto_examples_calibration_plot_calibration_curve.py`, and\n:ref:`sphx_glr_auto_examples_calibration_plot_calibration_multiclass.py`.\n",
+    "description": "Calibrate probabilities using isotonic, sigmoid, or temperature scaling.\n\nThis class uses cross-validation to both estimate the parameters of a\nclassifier and subsequently calibrate a classifier. With\n`ensemble=True`, for each cv split it\nfits a copy of the base estimator to the training subset, and calibrates it\nusing the testing subset. For prediction, predicted probabilities are\naveraged across these individual calibrated classifiers. When\n`ensemble=False`, cross-validation is used to obtain unbiased predictions,\nvia :func:`~sklearn.model_selection.cross_val_predict`, which are then\nused for calibration. For prediction, the base estimator, trained using all\nthe data, is used. This is the prediction method implemented when\n`probabilities=True` for :class:`~sklearn.svm.SVC` and :class:`~sklearn.svm.NuSVC`\nestimators (see :ref:`User Guide <scores_probabilities>` for details).\n\nAlready fitted classifiers can be calibrated by wrapping the model in a\n:class:`~sklearn.frozen.FrozenEstimator`. In this case all provided\ndata is used for calibration. The user has to take care manually that data\nfor model fitting and calibration are disjoint.\n\nThe calibration is based on the :term:`predict_proba` method of the\n`estimator` when available, otherwise on :term:`decision_function`.\n\nRead more in the :ref:`User Guide <calibration>`.\nIn order to learn more on the CalibratedClassifierCV class, see the\nfollowing calibration examples:\n:ref:`sphx_glr_auto_examples_calibration_plot_calibration.py`,\n:ref:`sphx_glr_auto_examples_calibration_plot_calibration_curve.py`, and\n:ref:`sphx_glr_auto_examples_calibration_plot_calibration_multiclass.py`.\n",
     "attributes": [
       {
         "default": null,
@@ -201,25 +201,25 @@
       },
       {
         "default": "sigmoid",
-        "description": "The method to use for calibration. Can be:\n\n- 'sigmoid', which corresponds to Platt's method (i.e. a binary logistic\nregression model).\n- 'isotonic', which is a non-parametric approach.\n- 'temperature', temperature scaling.\n\nSigmoid and isotonic calibration methods natively support only binary\nclassifiers and extend to multi-class classification using a One-vs-Rest (OvR)\nstrategy with post-hoc renormalization, i.e., adjusting the probabilities after\ncalibration to ensure they sum up to 1.\n\nIn contrast, temperature scaling naturally supports multi-class calibration by\napplying `softmax(classifier_logits/T)` with a value of `T` (temperature)\nthat optimizes the log loss.\n\nFor very uncalibrated classifiers on very imbalanced datasets, sigmoid\ncalibration might be preferred because it fits an additional intercept\nparameter. This helps shift decision boundaries appropriately when the\nclassifier being calibrated is biased towards the majority class.\n\nIsotonic calibration is not recommended when the number of calibration samples\nis too low ``(\u226a1000)`` since it then tends to overfit.\n\n.. versionchanged:: 1.8\nAdded option 'temperature'.\n",
+        "description": "The method to use for calibration. Can be:\n\n- 'sigmoid', which corresponds to Platt's method (i.e. a binary logistic\nregression model).\n- 'isotonic', which is a non-parametric approach.\n- 'temperature', temperature scaling.\n\nSigmoid and isotonic calibration methods natively support only binary\nclassifiers and extend to multi-class classification using a One-vs-Rest (OvR)\nstrategy with post-hoc renormalization, i.e., adjusting the probabilities after\ncalibration to ensure they sum up to 1.\n\nIn contrast, temperature scaling naturally supports multi-class calibration by\napplying `softmax(classifier_logits/T)` with a value of `T` (temperature)\nthat optimizes the log loss.\n\nFor all methods, ``predict_proba`` outputs are preferred when available.\nSigmoid converts them to logits per class. Isotonic keeps them\nas probabilities. Temperature scaling converts them to symmetric\nmultinomial logits. When ``predict_proba`` is unavailable\n(e.g. :class:`~sklearn.svm.LinearSVC`), ``decision_function``\noutputs are used instead.\n\nFor very uncalibrated classifiers on very imbalanced datasets, sigmoid\ncalibration might be preferred because it fits an additional intercept\nparameter. This helps shift decision boundaries appropriately when the\nclassifier being calibrated is biased towards the majority class.\n\nIsotonic calibration is not recommended when the number of calibration samples\nis too low ``(\u226a1000)`` since it then tends to overfit.\n\n.. versionchanged:: 1.8\nAdded option 'temperature'.\n",
         "name": "method"
       },
       {
         "default": null,
-        "description": "Determines the cross-validation splitting strategy.\nPossible inputs for cv are:\n\n- None, to use the default 5-fold cross-validation,\n- integer, to specify the number of folds,\n- :term:`CV splitter`,\n- an iterable yielding (train, test) splits as arrays of indices.\n\nFor integer/None inputs, if ``y`` is binary or multiclass,\n:class:`~sklearn.model_selection.StratifiedKFold` is used. If ``y`` is\nneither binary nor multiclass, :class:`~sklearn.model_selection.KFold`\nis used.\n\nRefer to the :ref:`User Guide <cross_validation>` for the various\ncross-validation strategies that can be used here.\n\n.. versionchanged:: 0.22\n``cv`` default value if None changed from 3-fold to 5-fold.\n",
+        "description": "Determines the cross-validation splitting strategy.\nPossible inputs for cv are:\n\n- None, to use the default 5-fold cross-validation,\n- integer, to specify the number of folds,\n- :term:`CV splitter`,\n- an iterable yielding (train, test) splits as arrays of indices.\n\nFor integer/None inputs, if ``y`` is binary or multiclass,\n:class:`~sklearn.model_selection.StratifiedKFold` is used. If ``y`` is\nneither binary nor multiclass, :class:`~sklearn.model_selection.KFold`\nis used.\n\nRefer to the :ref:`User Guide <cross_validation>` for the various\ncross-validation strategies that can be used here.\n",
         "name": "cv",
         "optional": true,
         "type": "int32"
       },
       {
         "default": null,
-        "description": "Number of jobs to run in parallel.\n``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.\n``-1`` means using all processors.\n\nBase estimator clones are fitted in parallel across cross-validation\niterations.\n\nSee :term:`Glossary <n_jobs>` for more details.\n\n.. versionadded:: 0.24\n",
+        "description": "Number of jobs to run in parallel.\n``None`` means 1 unless in a :obj:`joblib.parallel_backend` context.\n``-1`` means using all processors.\n\nBase estimator clones are fitted in parallel across cross-validation\niterations.\n\nSee :term:`Glossary <n_jobs>` for more details.\n",
         "name": "n_jobs",
         "type": "int32"
       },
       {
         "default": "\"auto\"",
-        "description": "Determines how the calibrator is fitted.\n\n\"auto\" will use `False` if the `estimator` is a\n:class:`~sklearn.frozen.FrozenEstimator`, and `True` otherwise.\n\nIf `True`, the `estimator` is fitted using training data, and\ncalibrated using testing data, for each `cv` fold. The final estimator\nis an ensemble of `n_cv` fitted classifier and calibrator pairs, where\n`n_cv` is the number of cross-validation folds. The output is the\naverage predicted probabilities of all pairs.\n\nIf `False`, `cv` is used to compute unbiased predictions, via\n:func:`~sklearn.model_selection.cross_val_predict`, which are then\nused for calibration. At prediction time, the classifier used is the\n`estimator` trained on all the data.\nNote that this method is also internally implemented  in\n:mod:`sklearn.svm` estimators with the `probabilities=True` parameter.\n\n.. versionadded:: 0.24\n\n.. versionchanged:: 1.6\n`\"auto\"` option is added and is the default.\n",
+        "description": "Determines how the calibrator is fitted.\n\n\"auto\" will use `False` if the `estimator` is a\n:class:`~sklearn.frozen.FrozenEstimator`, and `True` otherwise.\n\nIf `True`, the `estimator` is fitted using training data, and\ncalibrated using testing data, for each `cv` fold. The final estimator\nis an ensemble of `n_cv` fitted classifier and calibrator pairs, where\n`n_cv` is the number of cross-validation folds. The output is the\naverage predicted probabilities of all pairs.\n\nIf `False`, `cv` is used to compute unbiased predictions, via\n:func:`~sklearn.model_selection.cross_val_predict`, which are then\nused for calibration. At prediction time, the classifier used is the\n`estimator` trained on all the data.\nNote that this method is also internally implemented  in\n:mod:`sklearn.svm` estimators with the `probabilities=True` parameter.\n\n.. versionchanged:: 1.6\n`\"auto\"` option is added and is the default.\n",
         "name": "ensemble",
         "type": "boolean"
       },
@@ -232,7 +232,7 @@
   },
   {
     "name": "sklearn.compose._column_transformer.ColumnTransformer",
-    "description": "Applies transformers to columns of an array or pandas DataFrame.\n\nThis estimator allows different columns or column subsets of the input\nto be transformed separately and the features generated by each transformer\nwill be concatenated to form a single feature space.\nThis is useful for heterogeneous or columnar data, to combine several\nfeature extraction mechanisms or transformations into a single transformer.\n\nRead more in the :ref:`User Guide <column_transformer>`.\n\n.. versionadded:: 0.20\n",
+    "description": "Applies transformers to columns of an array or pandas DataFrame.\n\nThis estimator allows different columns or column subsets of the input\nto be transformed separately and the features generated by each transformer\nwill be concatenated to form a single feature space.\nThis is useful for heterogeneous or columnar data, to combine several\nfeature extraction mechanisms or transformations into a single transformer.\n\nRead more in the :ref:`User Guide <column_transformer>`.\n",
     "attributes": [
       {
         "description": "List of (name, transformer, columns) tuples specifying the\ntransformer objects to be applied to subsets of the data.\n\nname : str\nLike in Pipeline and FeatureUnion, this allows the transformer and\nits parameters to be set using ``set_params`` and searched in grid\nsearch.\ntransformer : {'drop', 'passthrough'} or estimator\nEstimator must support :term:`fit` and :term:`transform`.\nSpecial-cased strings 'drop' and 'passthrough' are accepted as\nwell, to indicate to drop the columns or to pass them through\nuntransformed, respectively.\ncolumns :  str, array-like of str, int, array-like of int,                 array-like of bool, slice or callable\nIndexes the data on its second axis. Integers are interpreted as\npositional columns, while strings can reference DataFrame columns\nby name.  A scalar string or int should be used where\n``transformer`` expects X to be a 1d array-like (vector),\notherwise a 2d array will be passed to the transformer.\nA callable is passed the input data `X` and can return any of the\nabove. To select multiple columns by name or dtype, you can use\n:obj:`make_column_selector`.\n",
@@ -310,24 +310,24 @@
       },
       {
         "default": "auto",
-        "description": "\"auto\" :\nThe solver is selected by a default 'auto' policy is based on `X.shape` and\n`n_components`: if the input data has fewer than 1000 features and\nmore than 10 times as many samples, then the \"covariance_eigh\"\nsolver is used. Otherwise, if the input data is larger than 500x500\nand the number of components to extract is lower than 80% of the\nsmallest dimension of the data, then the more efficient\n\"randomized\" method is selected. Otherwise the exact \"full\" SVD is\ncomputed and optionally truncated afterwards.\n\"full\" :\nRun exact full SVD calling the standard LAPACK solver via\n`scipy.linalg.svd` and select the components by postprocessing\n\"covariance_eigh\" :\nPrecompute the covariance matrix (on centered data), run a\nclassical eigenvalue decomposition on the covariance matrix\ntypically using LAPACK and select the components by postprocessing.\nThis solver is very efficient for n_samples >> n_features and small\nn_features. It is, however, not tractable otherwise for large\nn_features (large memory footprint required to materialize the\ncovariance matrix). Also note that compared to the \"full\" solver,\nthis solver effectively doubles the condition number and is\ntherefore less numerical stable (e.g. on input data with a large\nrange of singular values).\n\"arpack\" :\nRun SVD truncated to `n_components` calling ARPACK solver via\n`scipy.sparse.linalg.svds`. It requires strictly\n`0 < n_components < min(X.shape)`\n\"randomized\" :\nRun randomized SVD by the method of Halko et al.\n\n.. versionadded:: 0.18.0\n\n.. versionchanged:: 1.5\nAdded the 'covariance_eigh' solver.\n",
+        "description": "\"auto\" :\nThe solver is selected by a default 'auto' policy is based on `X.shape` and\n`n_components`: if the input data has fewer than 1000 features and\nmore than 10 times as many samples, then the \"covariance_eigh\"\nsolver is used. Otherwise, if the input data is larger than 500x500\nand the number of components to extract is lower than 80% of the\nsmallest dimension of the data, then the more efficient\n\"randomized\" method is selected. Otherwise the exact \"full\" SVD is\ncomputed and optionally truncated afterwards.\n\"full\" :\nRun exact full SVD calling the standard LAPACK solver via\n`scipy.linalg.svd` and select the components by postprocessing\n\"covariance_eigh\" :\nPrecompute the covariance matrix (on centered data), run a\nclassical eigenvalue decomposition on the covariance matrix\ntypically using LAPACK and select the components by postprocessing.\nThis solver is very efficient for n_samples >> n_features and small\nn_features. It is, however, not tractable otherwise for large\nn_features (large memory footprint required to materialize the\ncovariance matrix). Also note that compared to the \"full\" solver,\nthis solver effectively doubles the condition number and is\ntherefore less numerical stable (e.g. on input data with a large\nrange of singular values).\n\"arpack\" :\nRun SVD truncated to `n_components` calling ARPACK solver via\n`scipy.sparse.linalg.svds`. It requires strictly\n`0 < n_components < min(X.shape)`\n\"randomized\" :\nRun randomized SVD by the method of Halko et al.\n\n.. versionchanged:: 1.5\nAdded the 'covariance_eigh' solver.\n",
         "name": "svd_solver"
       },
       {
         "default": 0.0,
-        "description": "Tolerance for singular values computed by svd_solver == 'arpack'.\nMust be of range [0.0, infinity).\n\n.. versionadded:: 0.18.0\n",
+        "description": "Tolerance for singular values computed by svd_solver == 'arpack'.\nMust be of range [0.0, infinity).\n",
         "name": "tol",
         "optional": true,
         "type": "float32"
       },
       {
         "default": "auto",
-        "description": "Number of iterations for the power method computed by\nsvd_solver == 'randomized'.\nMust be of range [0, infinity).\n\n.. versionadded:: 0.18.0\n",
+        "description": "Number of iterations for the power method computed by\nsvd_solver == 'randomized'.\nMust be of range [0, infinity).\n",
         "name": "iterated_power"
       },
       {
         "default": null,
-        "description": "Used when the 'arpack' or 'randomized' solvers are used. Pass an int\nfor reproducible results across multiple function calls.\nSee :term:`Glossary <random_state>`.\n\n.. versionadded:: 0.18.0\n",
+        "description": "Used when the 'arpack' or 'randomized' solvers are used. Pass an int\nfor reproducible results across multiple function calls.\nSee :term:`Glossary <random_state>`.\n",
         "name": "random_state",
         "type": "int32"
       },
@@ -418,25 +418,25 @@
       },
       {
         "default": "auto",
-        "description": "\"auto\" :\nThe solver is selected by a default 'auto' policy is based on `X.shape` and\n`n_components`: if the input data has fewer than 1000 features and\nmore than 10 times as many samples, then the \"covariance_eigh\"\nsolver is used. Otherwise, if the input data is larger than 500x500\nand the number of components to extract is lower than 80% of the\nsmallest dimension of the data, then the more efficient\n\"randomized\" method is selected. Otherwise the exact \"full\" SVD is\ncomputed and optionally truncated afterwards.\n\"full\" :\nRun exact full SVD calling the standard LAPACK solver via\n`scipy.linalg.svd` and select the components by postprocessing\n\"covariance_eigh\" :\nPrecompute the covariance matrix (on centered data), run a\nclassical eigenvalue decomposition on the covariance matrix\ntypically using LAPACK and select the components by postprocessing.\nThis solver is very efficient for n_samples >> n_features and small\nn_features. It is, however, not tractable otherwise for large\nn_features (large memory footprint required to materialize the\ncovariance matrix). Also note that compared to the \"full\" solver,\nthis solver effectively doubles the condition number and is\ntherefore less numerical stable (e.g. on input data with a large\nrange of singular values).\n\"arpack\" :\nRun SVD truncated to `n_components` calling ARPACK solver via\n`scipy.sparse.linalg.svds`. It requires strictly\n`0 < n_components < min(X.shape)`\n\"randomized\" :\nRun randomized SVD by the method of Halko et al.\n\n.. versionadded:: 0.18.0\n\n.. versionchanged:: 1.5\nAdded the 'covariance_eigh' solver.\n",
+        "description": "\"auto\" :\nThe solver is selected by a default 'auto' policy is based on `X.shape` and\n`n_components`: if the input data has fewer than 1000 features and\nmore than 10 times as many samples, then the \"covariance_eigh\"\nsolver is used. Otherwise, if the input data is larger than 500x500\nand the number of components to extract is lower than 80% of the\nsmallest dimension of the data, then the more efficient\n\"randomized\" method is selected. Otherwise the exact \"full\" SVD is\ncomputed and optionally truncated afterwards.\n\"full\" :\nRun exact full SVD calling the standard LAPACK solver via\n`scipy.linalg.svd` and select the components by postprocessing\n\"covariance_eigh\" :\nPrecompute the covariance matrix (on centered data), run a\nclassical eigenvalue decomposition on the covariance matrix\ntypically using LAPACK and select the components by postprocessing.\nThis solver is very efficient for n_samples >> n_features and small\nn_features. It is, however, not tractable otherwise for large\nn_features (large memory footprint required to materialize the\ncovariance matrix). Also note that compared to the \"full\" solver,\nthis solver effectively doubles the condition number and is\ntherefore less numerical stable (e.g. on input data with a large\nrange of singular values).\n\"arpack\" :\nRun SVD truncated to `n_components` calling ARPACK solver via\n`scipy.sparse.linalg.svds`. It requires strictly\n`0 < n_components < min(X.shape)`\n\"randomized\" :\nRun randomized SVD by the method of Halko et al.\n\n.. versionchanged:: 1.5\nAdded the 'covariance_eigh' solver.\n",
         "name": "svd_solver",
         "type": "string"
       },
       {
         "default": 0.0,
-        "description": "Tolerance for singular values computed by svd_solver == 'arpack'.\nMust be of range [0.0, infinity).\n\n.. versionadded:: 0.18.0\n",
+        "description": "Tolerance for singular values computed by svd_solver == 'arpack'.\nMust be of range [0.0, infinity).\n",
         "name": "tol",
         "optional": true,
         "type": "float32"
       },
       {
         "default": "auto",
-        "description": "Number of iterations for the power method computed by\nsvd_solver == 'randomized'.\nMust be of range [0, infinity).\n\n.. versionadded:: 0.18.0\n",
+        "description": "Number of iterations for the power method computed by\nsvd_solver == 'randomized'.\nMust be of range [0, infinity).\n",
         "name": "iterated_power"
       },
       {
         "default": null,
-        "description": "Used when the 'arpack' or 'randomized' solvers are used. Pass an int\nfor reproducible results across multiple function calls.\nSee :term:`Glossary <random_state>`.\n\n.. versionadded:: 0.18.0\n",
+        "description": "Used when the 'arpack' or 'randomized' solvers are used. Pass an int\nfor reproducible results across multiple function calls.\nSee :term:`Glossary <random_state>`.\n",
         "name": "random_state",
         "optional": true,
         "type": "int32"
@@ -456,7 +456,7 @@
   },
   {
     "name": "sklearn.discriminant_analysis.LinearDiscriminantAnalysis",
-    "description": "Linear Discriminant Analysis.\n\nA classifier with a linear decision boundary, generated by fitting class\nconditional densities to the data and using Bayes' rule.\n\nThe model fits a Gaussian density to each class, assuming that all classes\nshare the same covariance matrix.\n\nThe fitted model can also be used to reduce the dimensionality of the input\nby projecting it to the most discriminative directions, using the\n`transform` method.\n\n.. versionadded:: 0.17\n\nFor a comparison between\n:class:`~sklearn.discriminant_analysis.LinearDiscriminantAnalysis`\nand :class:`~sklearn.discriminant_analysis.QuadraticDiscriminantAnalysis`, see\n:ref:`sphx_glr_auto_examples_classification_plot_lda_qda.py`.\n\nRead more in the :ref:`User Guide <lda_qda>`.\n",
+    "description": "Linear Discriminant Analysis.\n\nA classifier with a linear decision boundary, generated by fitting class\nconditional densities to the data and using Bayes' rule.\n\nThe model fits a Gaussian density to each class, assuming that all classes\nshare the same covariance matrix.\n\nThe fitted model can also be used to reduce the dimensionality of the input\nby projecting it to the most discriminative directions, using the\n`transform` method.\n\nFor a comparison between\n:class:`~sklearn.discriminant_analysis.LinearDiscriminantAnalysis`\nand :class:`~sklearn.discriminant_analysis.QuadraticDiscriminantAnalysis`, see\n:ref:`sphx_glr_auto_examples_classification_plot_lda_qda.py`.\n\nRead more in the :ref:`User Guide <lda_qda>`.\n",
     "attributes": [
       {
         "default": "svd",
@@ -481,19 +481,19 @@
       },
       {
         "default": false,
-        "description": "If True, explicitly compute the weighted within-class covariance\nmatrix when solver is 'svd'. The matrix is always computed\nand stored for the other solvers.\n\n.. versionadded:: 0.17\n",
+        "description": "If True, explicitly compute the weighted within-class covariance\nmatrix when solver is 'svd'. The matrix is always computed\nand stored for the other solvers.\n",
         "name": "store_covariance",
         "type": "boolean"
       },
       {
         "default": 0.0001,
-        "description": "Absolute threshold for a singular value of X to be considered\nsignificant, used to estimate the rank of X. Dimensions whose\nsingular values are non-significant are discarded. Only used if\nsolver is 'svd'.\n\n.. versionadded:: 0.17\n",
+        "description": "Absolute threshold for a singular value of X to be considered\nsignificant, used to estimate the rank of X. Dimensions whose\nsingular values are non-significant are discarded. Only used if\nsolver is 'svd'.\n",
         "name": "tol",
         "type": "float32"
       },
       {
         "default": null,
-        "description": "If not None, `covariance_estimator` is used to estimate\nthe covariance matrices instead of relying on the empirical\ncovariance estimator (with potential shrinkage).\nThe object should have a fit method and a ``covariance_`` attribute\nlike the estimators in :mod:`sklearn.covariance`.\nif None the shrinkage parameter drives the estimate.\n\nThis should be left to None if `shrinkage` is used.\nNote that `covariance_estimator` works only with 'lsqr' and 'eigen'\nsolvers.\n\n.. versionadded:: 0.24\n",
+        "description": "If not None, `covariance_estimator` is used to estimate\nthe covariance matrices instead of relying on the empirical\ncovariance estimator (with potential shrinkage).\nThe object should have a fit method and a ``covariance_`` attribute\nlike the estimators in :mod:`sklearn.covariance`.\nif None the shrinkage parameter drives the estimate.\n\nThis should be left to None if `shrinkage` is used.\nNote that `covariance_estimator` works only with 'lsqr' and 'eigen'\nsolvers.\n",
         "name": "covariance_estimator"
       }
     ]
@@ -817,7 +817,7 @@
       },
       {
         "default": "word",
-        "description": "Whether the feature should be made of word n-gram or character\nn-grams.\nOption 'char_wb' creates character n-grams only from text inside\nword boundaries; n-grams at the edges of words are padded with space.\n\nIf a callable is passed it is used to extract the sequence of features\nout of the raw, unprocessed input.\n\n.. versionchanged:: 0.21\n\nSince v0.21, if ``input`` is ``filename`` or ``file``, the data is\nfirst read from the file and then passed to the given callable\nanalyzer.\n",
+        "description": "Whether the feature should be made of word n-gram or character\nn-grams.\nOption 'char_wb' creates character n-grams only from text inside\nword boundaries; n-grams at the edges of words are padded with space.\n\nIf a callable is passed it is used to extract the sequence of features\nout of the raw, unprocessed input.\n\nSince v0.21, if ``input`` is ``filename`` or ``file``, the data is\nfirst read from the file and then passed to the given callable\nanalyzer.\n",
         "name": "analyzer",
         "type": "string"
       },
@@ -900,7 +900,7 @@
         "name": "tokenizer"
       },
       {
-        "description": "Whether the feature should be made of word or character n-grams.\nOption 'char_wb' creates character n-grams only from text inside\nword boundaries; n-grams at the edges of words are padded with space.\n\nIf a callable is passed it is used to extract the sequence of features\nout of the raw, unprocessed input.\n\n.. versionchanged:: 0.21\nSince v0.21, if ``input`` is ``'filename'`` or ``'file'``, the data\nis first read from the file and then passed to the given callable\nanalyzer.\n",
+        "description": "Whether the feature should be made of word or character n-grams.\nOption 'char_wb' creates character n-grams only from text inside\nword boundaries; n-grams at the edges of words are padded with space.\n\nIf a callable is passed it is used to extract the sequence of features\nout of the raw, unprocessed input.\n",
         "name": "analyzer",
         "default": "word"
       },
@@ -985,7 +985,7 @@
     "attributes": [
       {
         "default": "f_classif",
-        "description": "Function taking two arrays X and y, and returning a pair of arrays\n(scores, pvalues) or a single array with scores.\nDefault is f_classif (see below \"See Also\"). The default function only\nworks with classification tasks.\n\n.. versionadded:: 0.18\n",
+        "description": "Function taking two arrays X and y, and returning a pair of arrays\n(scores, pvalues) or a single array with scores.\nDefault is f_classif (see below \"See Also\"). The default function only\nworks with classification tasks.\n",
         "name": "score_func"
       },
       {
@@ -998,7 +998,7 @@
   },
   {
     "name": "sklearn.impute._base.SimpleImputer",
-    "description": "Univariate imputer for completing missing values with simple strategies.\n\nReplace missing values using a descriptive statistic (e.g. mean, median, or\nmost frequent) along each column, or using a constant value.\n\nRead more in the :ref:`User Guide <impute>`.\n\n.. versionadded:: 0.20\n`SimpleImputer` replaces the previous `sklearn.preprocessing.Imputer`\nestimator which is now removed.\n",
+    "description": "Univariate imputer for completing missing values with simple strategies.\n\nReplace missing values using a descriptive statistic (e.g. mean, median, or\nmost frequent) along each column, or using a constant value.\n\nRead more in the :ref:`User Guide <impute>`.\n",
     "attributes": [
       {
         "description": "The placeholder for the missing values. All occurrences of\n`missing_values` will be imputed. For pandas' dataframes with\nnullable integer dtypes with missing values, `missing_values`\ncan be set to either `np.nan` or `pd.NA`.\n",
@@ -1007,7 +1007,7 @@
       },
       {
         "default": "mean",
-        "description": "The imputation strategy.\n\n- If \"mean\", then replace missing values using the mean along\neach column. Can only be used with numeric data.\n- If \"median\", then replace missing values using the median along\neach column. Can only be used with numeric data.\n- If \"most_frequent\", then replace missing using the most frequent\nvalue along each column. Can be used with strings or numeric data.\nIf there is more than one such value, only the smallest is returned.\n- If \"constant\", then replace missing values with fill_value. Can be\nused with strings or numeric data.\n- If an instance of Callable, then replace missing values using the\nscalar statistic returned by running the callable over a dense 1d\narray containing non-missing values of each column.\n\n.. versionadded:: 0.20\nstrategy=\"constant\" for fixed value imputation.\n\n.. versionadded:: 1.5\nstrategy=callable for custom value imputation.\n",
+        "description": "The imputation strategy.\n\n- If \"mean\", then replace missing values using the mean along\neach column. Can only be used with numeric data.\n- If \"median\", then replace missing values using the median along\neach column. Can only be used with numeric data.\n- If \"most_frequent\", then replace missing using the most frequent\nvalue along each column. Can be used with strings or numeric data.\nIf there is more than one such value, only the smallest is returned.\n- If \"constant\", then replace missing values with fill_value. Can be\nused with strings or numeric data.\n- If an instance of Callable, then replace missing values using the\nscalar statistic returned by running the callable over a dense 1d\narray containing non-missing values of each column.\n\n.. versionadded:: 1.5\nstrategy=callable for custom value imputation.\n",
         "name": "strategy",
         "type": "string"
       },
@@ -1043,7 +1043,7 @@
   },
   {
     "name": "sklearn.linear_model._logistic.LogisticRegression",
-    "description": "\nLogistic Regression (aka logit, MaxEnt) classifier.\n\nThis class implements regularized logistic regression using a set of available\nsolvers. **Note that regularization is applied by default**. It can handle both\ndense and sparse input `X`. Use C-ordered arrays or CSR matrices containing 64-bit\nfloats for optimal performance; any other input format will be converted (and\ncopied).\n\nThe solvers 'lbfgs', 'newton-cg', 'newton-cholesky' and 'sag' support only L2\nregularization with primal formulation, or no regularization. The 'liblinear'\nsolver supports both L1 and L2 regularization (but not both, i.e. elastic-net),\nwith a dual formulation only for the L2 penalty. The Elastic-Net (combination of L1\nand L2) regularization is only supported by the 'saga' solver.\n\nFor :term:`multiclass` problems (whenever `n_classes >= 3`), all solvers except\n'liblinear' optimize the (penalized) multinomial loss. 'liblinear' only handles\nbinary classification but can be extended to handle multiclass by using\n:class:`~sklearn.multiclass.OneVsRestClassifier`.\n\nRead more in the :ref:`User Guide <logistic_regression>`.\n",
+    "description": "\nLogistic Regression (aka logit, MaxEnt) classifier.\n\nThis class implements regularized logistic regression using a set of available\nsolvers. **Note that regularization is applied by default**. It can handle both\ndense and sparse input `X`. Use C-ordered arrays or CSR matrices containing 64-bit\nfloats for optimal performance; any other input format will be converted (and\ncopied).\n\nIt minimizes the objective function::\n\n1 / n_samples * sum_i logloss(y_i, x_i w)\n+ alpha * l1_ratio / n_samples * ||w||_1\n+ 0.5 * alpha * (1 - l1_ratio) / n_samples * ||w||^2_2\n\nIf you are interested in controlling the L1 and L2 penalty\nseparately, keep in mind that this is equivalent to::\n\na * ||w||_1 + 0.5 * b * ||w||_2^2\n\nwhere::\n\nalpha = a + b and l1_ratio = a / (a + b)\n\nThe solvers 'lbfgs', 'newton-cg', 'newton-cholesky' and 'sag' support only L2\nregularization with primal formulation, or no regularization. The 'liblinear'\nsolver supports both L1 and L2 regularization (but not both, i.e. elastic-net),\nwith a dual formulation only for the L2 penalty. The Elastic-Net (combination of L1\nand L2) regularization is only supported by the 'saga' solver.\n\nFor :term:`multiclass` problems (whenever `n_classes >= 3`), all solvers except\n'liblinear' optimize the (penalized) multinomial loss. 'liblinear' only handles\nbinary classification but can be extended to handle multiclass by using\n:class:`~sklearn.multiclass.OneVsRestClassifier`.\n\nRead more in the :ref:`User Guide <logistic_regression>`.\n",
     "attributes": [
       {
         "default": "l2",
@@ -1052,7 +1052,7 @@
       },
       {
         "default": false,
-        "description": "Dual (constrained) or primal (regularized, see also\n:ref:`this equation <regularized-logistic-loss>`) formulation. Dual formulation\nis only implemented for l2 penalty with liblinear solver. Prefer `dual=False`\nwhen n_samples > n_features.\n",
+        "description": "Dual (constrained) or primal (regularized, see also\n:ref:`this equation <regularized-logistic-loss>`) formulation. Dual formulation\nis only implemented for l2 penalty with liblinear solver. Prefer `dual=False`\nwhen n_samples > n_features.\n\n.. deprecated:: 1.10\n`dual` is deprecated and will be removed in version 1.12.\n",
         "name": "dual",
         "type": "boolean"
       },
@@ -1064,7 +1064,7 @@
       },
       {
         "default": 1.0,
-        "description": "Inverse of regularization strength; must be a positive float.\nLike in support vector machines, smaller values specify stronger\nregularization. `C=np.inf` results in unpenalized logistic regression.\nFor a visual example on the effect of tuning the `C` parameter\nwith an L1 penalty, see:\n:ref:`sphx_glr_auto_examples_linear_model_plot_logistic_path.py`.\n",
+        "description": "Inverse of regularization strength; must be a positive float.\nLike in support vector machines, smaller values specify stronger\nregularization. `C=np.inf` results in unpenalized logistic regression.\n\n.. deprecated:: 1.10\n`C` was deprecated in version 1.10 and will be removed in 1.14.\nUse `alpha` instead.\nNote that the new `alpha` is equivalent to `C=1/alpha`.\n",
         "name": "C",
         "type": "float32"
       },
@@ -1076,13 +1076,13 @@
       },
       {
         "default": 1.0,
-        "description": "Useful only when the solver `liblinear` is used\nand `self.fit_intercept` is set to `True`. In this case, `x` becomes\n`[x, self.intercept_scaling]`,\ni.e. a \"synthetic\" feature with constant value equal to\n`intercept_scaling` is appended to the instance vector.\nThe intercept becomes\n``intercept_scaling * synthetic_feature_weight``.\n\n.. note::\nThe synthetic feature weight is subject to L1 or L2\nregularization as all other features.\nTo lessen the effect of regularization on synthetic feature weight\n(and therefore on the intercept) `intercept_scaling` has to be increased.\n",
+        "description": "Useful only when the solver `liblinear` is used\nand `self.fit_intercept` is set to `True`. In this case, `x` becomes\n`[x, self.intercept_scaling]`,\ni.e. a \"synthetic\" feature with constant value equal to\n`intercept_scaling` is appended to the instance vector.\nThe intercept becomes\n``intercept_scaling * synthetic_feature_weight``.\n\n.. note::\nThe synthetic feature weight is subject to L1 or L2\nregularization as all other features.\nTo lessen the effect of regularization on synthetic feature weight\n(and therefore on the intercept) `intercept_scaling` has to be increased.\n\n.. deprecated:: 1.10\n`intercept_scaling` is deprecated and will be removed in version 1.12.\n",
         "name": "intercept_scaling",
         "type": "float32"
       },
       {
         "default": null,
-        "description": "Weights associated with classes in the form ``{class_label: weight}``.\nIf not given, all classes are supposed to have weight one.\n\nThe \"balanced\" mode uses the values of y to automatically adjust\nweights inversely proportional to class frequencies in the input data\nas ``n_samples / (n_classes * np.bincount(y))``.\n\nNote that these weights will be multiplied with sample_weight (passed\nthrough the fit method) if sample_weight is specified.\n\n.. versionadded:: 0.17\n*class_weight='balanced'*\n",
+        "description": "Weights associated with classes in the form ``{class_label: weight}``.\nIf not given, all classes are supposed to have weight one.\n\nThe \"balanced\" mode uses the values of y to automatically adjust\nweights inversely proportional to class frequencies in the input data\nas ``n_samples / (n_classes * np.bincount(y))``.\n\nNote that these weights will be multiplied with sample_weight (passed\nthrough the fit method) if sample_weight is specified.\n",
         "name": "class_weight"
       },
       {
@@ -1092,8 +1092,8 @@
         "type": "int32"
       },
       {
-        "default": "lbfgs",
-        "description": "\nAlgorithm to use in the optimization problem. Default is 'lbfgs'.\nTo choose a solver, you might want to consider the following aspects:\n\n- 'lbfgs' is a good default solver because it works reasonably well for a wide\nclass of problems.\n- For :term:`multiclass` problems (`n_classes >= 3`), all solvers except\n'liblinear' minimize the full multinomial loss, 'liblinear' will raise an\nerror.\n- 'newton-cholesky' is a good choice for\n`n_samples` >> `n_features * n_classes`, especially with one-hot encoded\ncategorical features with rare categories. Be aware that the memory usage\nof this solver has a quadratic dependency on `n_features * n_classes`\nbecause it explicitly computes the full Hessian matrix.\n- For small datasets, 'liblinear' is a good choice, whereas 'sag'\nand 'saga' are faster for large ones;\n- 'liblinear' can only handle binary classification by default. To apply a\none-versus-rest scheme for the multiclass setting one can wrap it with the\n:class:`~sklearn.multiclass.OneVsRestClassifier`.\n\n.. warning::\nThe choice of the algorithm depends on the penalty chosen (`l1_ratio=0`\nfor L2-penalty, `l1_ratio=1` for L1-penalty and `0 < l1_ratio < 1` for\nElastic-Net) and on (multinomial) multiclass support:\n\n================= ======================== ======================\nsolver            l1_ratio                 multinomial multiclass\n================= ======================== ======================\n'lbfgs'           l1_ratio=0               yes\n'liblinear'       l1_ratio=1 or l1_ratio=0 no\n'newton-cg'       l1_ratio=0               yes\n'newton-cholesky' l1_ratio=0               yes\n'sag'             l1_ratio=0               yes\n'saga'            0<=l1_ratio<=1           yes\n================= ======================== ======================\n\n.. note::\n'sag' and 'saga' fast convergence is only guaranteed on features\nwith approximately the same scale. You can preprocess the data with\na scaler from :mod:`sklearn.preprocessing`.\n\n.. seealso::\nRefer to the :ref:`User Guide <Logistic_regression>` for more\ninformation regarding :class:`LogisticRegression` and more specifically the\n:ref:`Table <logistic_regression_solvers>`\nsummarizing solver/penalty supports.\n\n.. versionadded:: 0.17\nStochastic Average Gradient (SAG) descent solver. Multinomial support in\nversion 0.18.\n.. versionadded:: 0.19\nSAGA solver.\n.. versionchanged:: 0.22\nThe default solver changed from 'liblinear' to 'lbfgs' in 0.22.\n.. versionadded:: 1.2\nnewton-cholesky solver. Multinomial support in version 1.6.\n",
+        "default": "auto",
+        "description": "Algorithm to use in the optimization problem:\n\n'auto'\nThis selects a good default solver. The selection may change without a\ndeprecation warning.\n\n- For `l1_ratio == 0`: 'lbfgs'\n- For `l1_ratio > 0` and `n_samples >= n_features`: 'newton-cd-gram'\n- For `l1_ratio > 0` and `n_features > n_samples`: 'newton-cd'\n\n.. versionadded:: 1.10\n\n'lbfgs'\nCalls scipy's L-BFGS-B optimizer. It works reasonably well for a wide\nclass of problems.\n\n'liblinear':\nThis solver can only handle binary classification by default and will raise\nan error for `n_classes >= 3`. To apply a one-versus-rest scheme for the\nmulticlass setting one can wrap it with the\n:class:`~sklearn.multiclass.OneVsRestClassifier`.\n\n.. deprecated:: 1.10\nThe solver 'liblinear' is deprecated and will be removed in version 1.12.\n\n'newton-cd'\nUses Newton-Raphson steps in an iterated reweighted least squares fashion:\nThe normal equations are cast as a weighted least squares problem with\nelastic-net penalty. The inner solver then uses a coordinate descent based\nsolver. This way the full Hessian is used but never explicitly constructed.\nIt can solve for all values of `l1_ratio`.\nThis solver is a good choice for `n_features * n_classes` > `n_samples`.\n\n.. versionadded:: 1.10\n\n'newton-cd-gram'\nUses Newton-Raphson steps (in arbitrary precision arithmetic equivalent to\niterated reweighted least squares) with an inner coordinate descent based\nsolver that uses the full Hessian/Gram matrix. It can solve for all\nvalues of `l1_ratio`.\nThis solver is a good choice for `n_samples` >> `n_features * n_classes`.\nBe aware that the memory usage of this solver has a quadratic dependency on\n`n_features * n_classes` because it explicitly computes the Hessian matrix.\n\n.. versionadded:: 1.10\n\n'newton-cg'\nUses a slightly adapted version of scipy's Newton-CG optimizer. This is\nsometimes called the truncated Newton method. Due to the fact that it\ndoes not construct the Hessian matrix but only uses gradients and\nvector products of the Hessian, it is a good solver when `X` is sparse\nor when `X` has many features.\n\n'newton-cholesky'\nUses Newton-Raphson steps (in arbitrary precision arithmetic equivalent to\niterated reweighted least squares) with an inner Cholesky based solver.\nThis solver is a good choice for `n_samples` >> `n_features * n_classes`.\nBe aware that the memory usage of this solver has a quadratic dependency on\n`n_features * n_classes` because it explicitly computes the Hessian matrix.\n\n.. versionadded:: 1.2\nnewton-cholesky solver. Multinomial support in version 1.6.\n\n'sag' / 'saga'\nStochastic Average Gradient (SAG) and refined version (SAGA) that also\nsupports `l1_ratio > 0`. Both are incremental gradient methods, i.e. first\norder methods.\n\n.. warning::\nThe choice of the algorithm depends on the penalty chosen (`l1_ratio=0`\nfor L2-penalty, `l1_ratio=1` for L1-penalty and `0 < l1_ratio < 1` for\nElastic-Net) and on (multinomial) multiclass support:\n\n================= ======================== ======================\nsolver            l1_ratio                 multinomial multiclass\n================= ======================== ======================\n'lbfgs'           l1_ratio=0               yes\n'liblinear'       l1_ratio=1 or l1_ratio=0 no\n'newton-cd'       0<=l1_ratio<=1           yes\n'newton-cd-gram'  0<=l1_ratio<=1           yes\n'newton-cg'       l1_ratio=0               yes\n'newton-cholesky' l1_ratio=0               yes\n'sag'             l1_ratio=0               yes\n'saga'            0<=l1_ratio<=1           yes\n================= ======================== ======================\n\n.. note::\n'sag' and 'saga' fast convergence is only guaranteed on features\nwith approximately the same scale. You can preprocess the data with\na scaler from :mod:`sklearn.preprocessing`.\n\n.. seealso::\nRefer to the :ref:`User Guide <Logistic_regression>` for more\ninformation regarding :class:`LogisticRegression` and more specifically the\n:ref:`Table <logistic_regression_solvers>`\nsummarizing solver/penalty supports.\n",
         "name": "solver"
       },
       {
@@ -1115,7 +1115,7 @@
       },
       {
         "default": false,
-        "description": "When set to True, reuse the solution of the previous call to fit as\ninitialization, otherwise, just erase the previous solution.\nUseless for liblinear solver. See :term:`the Glossary <warm_start>`.\n\n.. versionadded:: 0.17\n*warm_start* to support *lbfgs*, *newton-cg*, *sag*, *saga* solvers.\n",
+        "description": "When set to True, reuse the solution of the previous call to fit as\ninitialization, otherwise, just erase the previous solution.\nUseless for liblinear solver. See :term:`the Glossary <warm_start>`.\n",
         "name": "warm_start",
         "type": "boolean"
       },
@@ -1127,9 +1127,14 @@
       },
       {
         "default": 0.0,
-        "description": "The Elastic-Net mixing parameter, with `0 <= l1_ratio <= 1`. Setting\n`l1_ratio=1` gives a pure L1-penalty, setting `l1_ratio=0` a pure L2-penalty.\nAny value between 0 and 1 gives an Elastic-Net penalty of the form\n`l1_ratio * L1 + (1 - l1_ratio) * L2`.\n\n.. warning::\nCertain values of `l1_ratio`, i.e. some penalties, may not work with some\nsolvers. See the parameter `solver` below, to know the compatibility between\nthe penalty and solver.\n\n.. versionchanged:: 1.8\nDefault value changed from None to 0.0.\n\n.. deprecated:: 1.8\n`None` is deprecated and will be removed in version 1.10. Always use\n`l1_ratio` to specify the penalty type.\n",
+        "description": "The Elastic-Net mixing parameter, with `0 <= l1_ratio <= 1`. Setting\n`l1_ratio=1` gives a pure L1-penalty, setting `l1_ratio=0` gives a pure\nL2-penalty. Any value between 0 and 1 gives an Elastic-Net penalty of the form\n`l1_ratio * L1 + (1 - l1_ratio) * L2`.\n\n.. warning::\nCertain values of `l1_ratio`, i.e. some penalties, may not work with some\nsolvers. See the parameter `solver` below, to know the compatibility between\nthe penalty and solver.\n\n.. versionchanged:: 1.8\nDefault value changed from None to 0.0.\n",
         "name": "l1_ratio",
         "type": "float32"
+      },
+      {
+        "name": "alpha",
+        "default": 1.0,
+        "description": "Regularization strength that multiplies the penalty term (both L1 and L2).\n``alpha = 0`` is equivalent to unpenalized logistic regression. In this case,\nthe design matrix `X` must have full column rank (no collinearities).\nValues of `alpha` must be in the range `[0.0, inf)`.\nFor a visual example on the effect of tuning the `alpha` parameter with an L1\npenalty, see: :ref:`sphx_glr_auto_examples_linear_model_plot_logistic_path.py`.\n\n.. warning::\nIn order to already use `alpha` during the deprecation period of `C`, just\nset `alpha` explicitly and don't change `C` (leave `C` at its default).\nIf `C` is set to any value other than its default, `C` will be used and\n`alpha` is ignored.\nNote that the new `alpha` is equivalent to `C=1/alpha`.\n"
       }
     ]
   },
@@ -1203,13 +1208,13 @@
       },
       {
         "default": null,
-        "description": "Upper bound on a uniform noise parameter to be added to the\n`y` values, to satisfy the model's assumption of\none-at-a-time computations. Might help with stability.\n\n.. versionadded:: 0.23\n",
+        "description": "Upper bound on a uniform noise parameter to be added to the\n`y` values, to satisfy the model's assumption of\none-at-a-time computations. Might help with stability.\n",
         "name": "jitter",
         "type": "float32"
       },
       {
         "default": null,
-        "description": "Determines random number generation for jittering. Pass an int\nfor reproducible output across multiple function calls.\nSee :term:`Glossary <random_state>`. Ignored if `jitter` is None.\n\n.. versionadded:: 0.23\n",
+        "description": "Determines random number generation for jittering. Pass an int\nfor reproducible output across multiple function calls.\nSee :term:`Glossary <random_state>`. Ignored if `jitter` is None.\n",
         "name": "random_state",
         "type": "int32"
       }
@@ -1249,7 +1254,7 @@
       },
       {
         "default": false,
-        "description": "When set to ``True``, forces the coefficients to be positive. This\noption is only supported for dense arrays.\n\nFor a comparison between a linear regression model with positive constraints\non the regression coefficients and a linear regression without such constraints,\nsee :ref:`sphx_glr_auto_examples_linear_model_plot_nnls.py`.\n\n.. versionadded:: 0.24\n",
+        "description": "When set to ``True``, forces the coefficients to be positive. This\noption is only supported for dense arrays.\n\nFor a comparison between a linear regression model with positive constraints\non the regression coefficients and a linear regression without such constraints,\nsee :ref:`sphx_glr_auto_examples_linear_model_plot_nnls.py`.\n",
         "name": "positive",
         "type": "boolean"
       },
@@ -1262,7 +1267,7 @@
   },
   {
     "name": "sklearn.linear_model.LogisticRegression",
-    "description": "\nLogistic Regression (aka logit, MaxEnt) classifier.\n\nThis class implements regularized logistic regression using a set of available\nsolvers. **Note that regularization is applied by default**. It can handle both\ndense and sparse input `X`. Use C-ordered arrays or CSR matrices containing 64-bit\nfloats for optimal performance; any other input format will be converted (and\ncopied).\n\nThe solvers 'lbfgs', 'newton-cg', 'newton-cholesky' and 'sag' support only L2\nregularization with primal formulation, or no regularization. The 'liblinear'\nsolver supports both L1 and L2 regularization (but not both, i.e. elastic-net),\nwith a dual formulation only for the L2 penalty. The Elastic-Net (combination of L1\nand L2) regularization is only supported by the 'saga' solver.\n\nFor :term:`multiclass` problems (whenever `n_classes >= 3`), all solvers except\n'liblinear' optimize the (penalized) multinomial loss. 'liblinear' only handles\nbinary classification but can be extended to handle multiclass by using\n:class:`~sklearn.multiclass.OneVsRestClassifier`.\n\nRead more in the :ref:`User Guide <logistic_regression>`.\n",
+    "description": "\nLogistic Regression (aka logit, MaxEnt) classifier.\n\nThis class implements regularized logistic regression using a set of available\nsolvers. **Note that regularization is applied by default**. It can handle both\ndense and sparse input `X`. Use C-ordered arrays or CSR matrices containing 64-bit\nfloats for optimal performance; any other input format will be converted (and\ncopied).\n\nIt minimizes the objective function::\n\n1 / n_samples * sum_i logloss(y_i, x_i w)\n+ alpha * l1_ratio / n_samples * ||w||_1\n+ 0.5 * alpha * (1 - l1_ratio) / n_samples * ||w||^2_2\n\nIf you are interested in controlling the L1 and L2 penalty\nseparately, keep in mind that this is equivalent to::\n\na * ||w||_1 + 0.5 * b * ||w||_2^2\n\nwhere::\n\nalpha = a + b and l1_ratio = a / (a + b)\n\nThe solvers 'lbfgs', 'newton-cg', 'newton-cholesky' and 'sag' support only L2\nregularization with primal formulation, or no regularization. The 'liblinear'\nsolver supports both L1 and L2 regularization (but not both, i.e. elastic-net),\nwith a dual formulation only for the L2 penalty. The Elastic-Net (combination of L1\nand L2) regularization is only supported by the 'saga' solver.\n\nFor :term:`multiclass` problems (whenever `n_classes >= 3`), all solvers except\n'liblinear' optimize the (penalized) multinomial loss. 'liblinear' only handles\nbinary classification but can be extended to handle multiclass by using\n:class:`~sklearn.multiclass.OneVsRestClassifier`.\n\nRead more in the :ref:`User Guide <logistic_regression>`.\n",
     "attributes": [
       {
         "default": "l2",
@@ -1272,7 +1277,7 @@
       },
       {
         "default": false,
-        "description": "Dual (constrained) or primal (regularized, see also\n:ref:`this equation <regularized-logistic-loss>`) formulation. Dual formulation\nis only implemented for l2 penalty with liblinear solver. Prefer `dual=False`\nwhen n_samples > n_features.\n",
+        "description": "Dual (constrained) or primal (regularized, see also\n:ref:`this equation <regularized-logistic-loss>`) formulation. Dual formulation\nis only implemented for l2 penalty with liblinear solver. Prefer `dual=False`\nwhen n_samples > n_features.\n\n.. deprecated:: 1.10\n`dual` is deprecated and will be removed in version 1.12.\n",
         "name": "dual",
         "optional": true,
         "type": "boolean"
@@ -1286,7 +1291,7 @@
       },
       {
         "default": 1.0,
-        "description": "Inverse of regularization strength; must be a positive float.\nLike in support vector machines, smaller values specify stronger\nregularization. `C=np.inf` results in unpenalized logistic regression.\nFor a visual example on the effect of tuning the `C` parameter\nwith an L1 penalty, see:\n:ref:`sphx_glr_auto_examples_linear_model_plot_logistic_path.py`.\n",
+        "description": "Inverse of regularization strength; must be a positive float.\nLike in support vector machines, smaller values specify stronger\nregularization. `C=np.inf` results in unpenalized logistic regression.\n\n.. deprecated:: 1.10\n`C` was deprecated in version 1.10 and will be removed in 1.14.\nUse `alpha` instead.\nNote that the new `alpha` is equivalent to `C=1/alpha`.\n",
         "name": "C",
         "optional": true,
         "type": "float32"
@@ -1300,14 +1305,14 @@
       },
       {
         "default": 1.0,
-        "description": "Useful only when the solver `liblinear` is used\nand `self.fit_intercept` is set to `True`. In this case, `x` becomes\n`[x, self.intercept_scaling]`,\ni.e. a \"synthetic\" feature with constant value equal to\n`intercept_scaling` is appended to the instance vector.\nThe intercept becomes\n``intercept_scaling * synthetic_feature_weight``.\n\n.. note::\nThe synthetic feature weight is subject to L1 or L2\nregularization as all other features.\nTo lessen the effect of regularization on synthetic feature weight\n(and therefore on the intercept) `intercept_scaling` has to be increased.\n",
+        "description": "Useful only when the solver `liblinear` is used\nand `self.fit_intercept` is set to `True`. In this case, `x` becomes\n`[x, self.intercept_scaling]`,\ni.e. a \"synthetic\" feature with constant value equal to\n`intercept_scaling` is appended to the instance vector.\nThe intercept becomes\n``intercept_scaling * synthetic_feature_weight``.\n\n.. note::\nThe synthetic feature weight is subject to L1 or L2\nregularization as all other features.\nTo lessen the effect of regularization on synthetic feature weight\n(and therefore on the intercept) `intercept_scaling` has to be increased.\n\n.. deprecated:: 1.10\n`intercept_scaling` is deprecated and will be removed in version 1.12.\n",
         "name": "intercept_scaling",
         "optional": true,
         "type": "float32"
       },
       {
         "default": null,
-        "description": "Weights associated with classes in the form ``{class_label: weight}``.\nIf not given, all classes are supposed to have weight one.\n\nThe \"balanced\" mode uses the values of y to automatically adjust\nweights inversely proportional to class frequencies in the input data\nas ``n_samples / (n_classes * np.bincount(y))``.\n\nNote that these weights will be multiplied with sample_weight (passed\nthrough the fit method) if sample_weight is specified.\n\n.. versionadded:: 0.17\n*class_weight='balanced'*\n",
+        "description": "Weights associated with classes in the form ``{class_label: weight}``.\nIf not given, all classes are supposed to have weight one.\n\nThe \"balanced\" mode uses the values of y to automatically adjust\nweights inversely proportional to class frequencies in the input data\nas ``n_samples / (n_classes * np.bincount(y))``.\n\nNote that these weights will be multiplied with sample_weight (passed\nthrough the fit method) if sample_weight is specified.\n",
         "name": "class_weight",
         "optional": true
       },
@@ -1319,8 +1324,8 @@
         "type": "int32"
       },
       {
-        "default": "lbfgs",
-        "description": "\nAlgorithm to use in the optimization problem. Default is 'lbfgs'.\nTo choose a solver, you might want to consider the following aspects:\n\n- 'lbfgs' is a good default solver because it works reasonably well for a wide\nclass of problems.\n- For :term:`multiclass` problems (`n_classes >= 3`), all solvers except\n'liblinear' minimize the full multinomial loss, 'liblinear' will raise an\nerror.\n- 'newton-cholesky' is a good choice for\n`n_samples` >> `n_features * n_classes`, especially with one-hot encoded\ncategorical features with rare categories. Be aware that the memory usage\nof this solver has a quadratic dependency on `n_features * n_classes`\nbecause it explicitly computes the full Hessian matrix.\n- For small datasets, 'liblinear' is a good choice, whereas 'sag'\nand 'saga' are faster for large ones;\n- 'liblinear' can only handle binary classification by default. To apply a\none-versus-rest scheme for the multiclass setting one can wrap it with the\n:class:`~sklearn.multiclass.OneVsRestClassifier`.\n\n.. warning::\nThe choice of the algorithm depends on the penalty chosen (`l1_ratio=0`\nfor L2-penalty, `l1_ratio=1` for L1-penalty and `0 < l1_ratio < 1` for\nElastic-Net) and on (multinomial) multiclass support:\n\n================= ======================== ======================\nsolver            l1_ratio                 multinomial multiclass\n================= ======================== ======================\n'lbfgs'           l1_ratio=0               yes\n'liblinear'       l1_ratio=1 or l1_ratio=0 no\n'newton-cg'       l1_ratio=0               yes\n'newton-cholesky' l1_ratio=0               yes\n'sag'             l1_ratio=0               yes\n'saga'            0<=l1_ratio<=1           yes\n================= ======================== ======================\n\n.. note::\n'sag' and 'saga' fast convergence is only guaranteed on features\nwith approximately the same scale. You can preprocess the data with\na scaler from :mod:`sklearn.preprocessing`.\n\n.. seealso::\nRefer to the :ref:`User Guide <Logistic_regression>` for more\ninformation regarding :class:`LogisticRegression` and more specifically the\n:ref:`Table <logistic_regression_solvers>`\nsummarizing solver/penalty supports.\n\n.. versionadded:: 0.17\nStochastic Average Gradient (SAG) descent solver. Multinomial support in\nversion 0.18.\n.. versionadded:: 0.19\nSAGA solver.\n.. versionchanged:: 0.22\nThe default solver changed from 'liblinear' to 'lbfgs' in 0.22.\n.. versionadded:: 1.2\nnewton-cholesky solver. Multinomial support in version 1.6.\n",
+        "default": "auto",
+        "description": "Algorithm to use in the optimization problem:\n\n'auto'\nThis selects a good default solver. The selection may change without a\ndeprecation warning.\n\n- For `l1_ratio == 0`: 'lbfgs'\n- For `l1_ratio > 0` and `n_samples >= n_features`: 'newton-cd-gram'\n- For `l1_ratio > 0` and `n_features > n_samples`: 'newton-cd'\n\n.. versionadded:: 1.10\n\n'lbfgs'\nCalls scipy's L-BFGS-B optimizer. It works reasonably well for a wide\nclass of problems.\n\n'liblinear':\nThis solver can only handle binary classification by default and will raise\nan error for `n_classes >= 3`. To apply a one-versus-rest scheme for the\nmulticlass setting one can wrap it with the\n:class:`~sklearn.multiclass.OneVsRestClassifier`.\n\n.. deprecated:: 1.10\nThe solver 'liblinear' is deprecated and will be removed in version 1.12.\n\n'newton-cd'\nUses Newton-Raphson steps in an iterated reweighted least squares fashion:\nThe normal equations are cast as a weighted least squares problem with\nelastic-net penalty. The inner solver then uses a coordinate descent based\nsolver. This way the full Hessian is used but never explicitly constructed.\nIt can solve for all values of `l1_ratio`.\nThis solver is a good choice for `n_features * n_classes` > `n_samples`.\n\n.. versionadded:: 1.10\n\n'newton-cd-gram'\nUses Newton-Raphson steps (in arbitrary precision arithmetic equivalent to\niterated reweighted least squares) with an inner coordinate descent based\nsolver that uses the full Hessian/Gram matrix. It can solve for all\nvalues of `l1_ratio`.\nThis solver is a good choice for `n_samples` >> `n_features * n_classes`.\nBe aware that the memory usage of this solver has a quadratic dependency on\n`n_features * n_classes` because it explicitly computes the Hessian matrix.\n\n.. versionadded:: 1.10\n\n'newton-cg'\nUses a slightly adapted version of scipy's Newton-CG optimizer. This is\nsometimes called the truncated Newton method. Due to the fact that it\ndoes not construct the Hessian matrix but only uses gradients and\nvector products of the Hessian, it is a good solver when `X` is sparse\nor when `X` has many features.\n\n'newton-cholesky'\nUses Newton-Raphson steps (in arbitrary precision arithmetic equivalent to\niterated reweighted least squares) with an inner Cholesky based solver.\nThis solver is a good choice for `n_samples` >> `n_features * n_classes`.\nBe aware that the memory usage of this solver has a quadratic dependency on\n`n_features * n_classes` because it explicitly computes the Hessian matrix.\n\n.. versionadded:: 1.2\nnewton-cholesky solver. Multinomial support in version 1.6.\n\n'sag' / 'saga'\nStochastic Average Gradient (SAG) and refined version (SAGA) that also\nsupports `l1_ratio > 0`. Both are incremental gradient methods, i.e. first\norder methods.\n\n.. warning::\nThe choice of the algorithm depends on the penalty chosen (`l1_ratio=0`\nfor L2-penalty, `l1_ratio=1` for L1-penalty and `0 < l1_ratio < 1` for\nElastic-Net) and on (multinomial) multiclass support:\n\n================= ======================== ======================\nsolver            l1_ratio                 multinomial multiclass\n================= ======================== ======================\n'lbfgs'           l1_ratio=0               yes\n'liblinear'       l1_ratio=1 or l1_ratio=0 no\n'newton-cd'       0<=l1_ratio<=1           yes\n'newton-cd-gram'  0<=l1_ratio<=1           yes\n'newton-cg'       l1_ratio=0               yes\n'newton-cholesky' l1_ratio=0               yes\n'sag'             l1_ratio=0               yes\n'saga'            0<=l1_ratio<=1           yes\n================= ======================== ======================\n\n.. note::\n'sag' and 'saga' fast convergence is only guaranteed on features\nwith approximately the same scale. You can preprocess the data with\na scaler from :mod:`sklearn.preprocessing`.\n\n.. seealso::\nRefer to the :ref:`User Guide <Logistic_regression>` for more\ninformation regarding :class:`LogisticRegression` and more specifically the\n:ref:`Table <logistic_regression_solvers>`\nsummarizing solver/penalty supports.\n",
         "name": "solver",
         "optional": true
       },
@@ -1346,7 +1351,7 @@
       },
       {
         "default": false,
-        "description": "When set to True, reuse the solution of the previous call to fit as\ninitialization, otherwise, just erase the previous solution.\nUseless for liblinear solver. See :term:`the Glossary <warm_start>`.\n\n.. versionadded:: 0.17\n*warm_start* to support *lbfgs*, *newton-cg*, *sag*, *saga* solvers.\n",
+        "description": "When set to True, reuse the solution of the previous call to fit as\ninitialization, otherwise, just erase the previous solution.\nUseless for liblinear solver. See :term:`the Glossary <warm_start>`.\n",
         "name": "warm_start",
         "optional": true,
         "type": "boolean"
@@ -1360,10 +1365,15 @@
       },
       {
         "default": 0.0,
-        "description": "The Elastic-Net mixing parameter, with `0 <= l1_ratio <= 1`. Setting\n`l1_ratio=1` gives a pure L1-penalty, setting `l1_ratio=0` a pure L2-penalty.\nAny value between 0 and 1 gives an Elastic-Net penalty of the form\n`l1_ratio * L1 + (1 - l1_ratio) * L2`.\n\n.. warning::\nCertain values of `l1_ratio`, i.e. some penalties, may not work with some\nsolvers. See the parameter `solver` below, to know the compatibility between\nthe penalty and solver.\n\n.. versionchanged:: 1.8\nDefault value changed from None to 0.0.\n\n.. deprecated:: 1.8\n`None` is deprecated and will be removed in version 1.10. Always use\n`l1_ratio` to specify the penalty type.\n",
+        "description": "The Elastic-Net mixing parameter, with `0 <= l1_ratio <= 1`. Setting\n`l1_ratio=1` gives a pure L1-penalty, setting `l1_ratio=0` gives a pure\nL2-penalty. Any value between 0 and 1 gives an Elastic-Net penalty of the form\n`l1_ratio * L1 + (1 - l1_ratio) * L2`.\n\n.. warning::\nCertain values of `l1_ratio`, i.e. some penalties, may not work with some\nsolvers. See the parameter `solver` below, to know the compatibility between\nthe penalty and solver.\n\n.. versionchanged:: 1.8\nDefault value changed from None to 0.0.\n",
         "name": "l1_ratio",
         "optional": true,
         "type": "float32"
+      },
+      {
+        "name": "alpha",
+        "default": 1.0,
+        "description": "Regularization strength that multiplies the penalty term (both L1 and L2).\n``alpha = 0`` is equivalent to unpenalized logistic regression. In this case,\nthe design matrix `X` must have full column rank (no collinearities).\nValues of `alpha` must be in the range `[0.0, inf)`.\nFor a visual example on the effect of tuning the `alpha` parameter with an L1\npenalty, see: :ref:`sphx_glr_auto_examples_linear_model_plot_logistic_path.py`.\n\n.. warning::\nIn order to already use `alpha` during the deprecation period of `C`, just\nset `alpha` explicitly and don't change `C` (leave `C` at its default).\nIf `C` is set to any value other than its default, `C` will be used and\n`alpha` is ignored.\nNote that the new `alpha` is equivalent to `C=1/alpha`.\n"
       }
     ]
   },
@@ -1403,13 +1413,13 @@
       },
       {
         "default": null,
-        "description": "Determines the cross-validation splitting strategy.\nPossible inputs for cv are:\n\n- None, to use the default 5-fold cross validation,\n- integer, to specify the number of folds in a `(Stratified)KFold`,\n- :term:`CV splitter`,\n- an iterable yielding (train, test) splits as arrays of indices.\n\nFor integer/None inputs, if the estimator is a classifier and ``y`` is\neither binary or multiclass, :class:`StratifiedKFold` is used. In all\nother cases, :class:`KFold` is used. These splitters are instantiated\nwith `shuffle=False` so the splits will be the same across calls.\n\nRefer :ref:`User Guide <cross_validation>` for the various\ncross-validation strategies that can be used here.\n\n.. versionchanged:: 0.22\n``cv`` default value if None changed from 3-fold to 5-fold.\n",
+        "description": "Determines the cross-validation splitting strategy.\nPossible inputs for cv are:\n\n- None, to use the default 5-fold cross validation,\n- integer, to specify the number of folds in a `(Stratified)KFold`,\n- :term:`CV splitter`,\n- an iterable yielding (train, test) splits as arrays of indices.\n\nFor integer/None inputs, if the estimator is a classifier and ``y`` is\neither binary or multiclass, :class:`StratifiedKFold` is used. In all\nother cases, :class:`KFold` is used. These splitters are instantiated\nwith `shuffle=False` so the splits will be the same across calls.\n\nRefer :ref:`User Guide <cross_validation>` for the various\ncross-validation strategies that can be used here.\n",
         "name": "cv",
         "type": "int32"
       },
       {
         "default": "True",
-        "description": "Refit an estimator using the best found parameters on the whole\ndataset.\n\nFor multiple metric evaluation, this needs to be a `str` denoting the\nscorer that would be used to find the best parameters for refitting\nthe estimator at the end.\n\nWhere there are considerations other than maximum score in\nchoosing a best estimator, ``refit`` can be set to a function which\nreturns the selected ``best_index_`` given ``cv_results_``. In that\ncase, the ``best_estimator_`` and ``best_params_`` will be set\naccording to the returned ``best_index_`` while the ``best_score_``\nattribute will not be available.\n\nThe refitted estimator is made available at the ``best_estimator_``\nattribute and permits using ``predict`` directly on this\n``GridSearchCV`` instance.\n\nAlso for multiple metric evaluation, the attributes ``best_index_``,\n``best_score_`` and ``best_params_`` will only be available if\n``refit`` is set and all of them will be determined w.r.t this specific\nscorer.\n\nSee ``scoring`` parameter to know more about multiple metric\nevaluation.\n\nSee :ref:`sphx_glr_auto_examples_model_selection_plot_grid_search_digits.py`\nto see how to design a custom selection strategy using a callable\nvia `refit`.\n\nSee :ref:`this example\n<sphx_glr_auto_examples_model_selection_plot_grid_search_refit_callable.py>`\nfor an example of how to use ``refit=callable`` to balance model\ncomplexity and cross-validated score.\n\n.. versionchanged:: 0.20\nSupport for callable added.\n",
+        "description": "Refit an estimator using the best found parameters on the whole\ndataset.\n\nFor multiple metric evaluation, this needs to be a `str` denoting the\nscorer that would be used to find the best parameters for refitting\nthe estimator at the end.\n\nWhere there are considerations other than maximum score in\nchoosing a best estimator, ``refit`` can be set to a function which\nreturns the selected ``best_index_`` given ``cv_results_``. In that\ncase, the ``best_estimator_`` and ``best_params_`` will be set\naccording to the returned ``best_index_`` while the ``best_score_``\nattribute will not be available.\n\nThe refitted estimator is made available at the ``best_estimator_``\nattribute and permits using ``predict`` directly on this\n``GridSearchCV`` instance.\n\nAlso for multiple metric evaluation, the attributes ``best_index_``,\n``best_score_`` and ``best_params_`` will only be available if\n``refit`` is set and all of them will be determined w.r.t this specific\nscorer.\n\nSee ``scoring`` parameter to know more about multiple metric\nevaluation.\n\nSee :ref:`sphx_glr_auto_examples_model_selection_plot_grid_search_digits.py`\nto see how to design a custom selection strategy using a callable\nvia `refit`.\n\nSee :ref:`this example\n<sphx_glr_auto_examples_model_selection_plot_grid_search_refit_callable.py>`\nfor an example of how to use ``refit=callable`` to balance model\ncomplexity and cross-validated score.\n",
         "name": "refit",
         "type": "boolean"
       },
@@ -1426,7 +1436,7 @@
       },
       {
         "default": false,
-        "description": "If ``False``, the ``cv_results_`` attribute will not include training\nscores.\nComputing training scores is used to get insights on how different\nparameter settings impact the overfitting/underfitting trade-off.\nHowever computing the scores on the training set can be computationally\nexpensive and is not strictly required to select the parameters that\nyield the best generalization performance.\n\n.. versionadded:: 0.19\n\n.. versionchanged:: 0.21\nDefault value was changed from ``True`` to ``False``\n",
+        "description": "If ``False``, the ``cv_results_`` attribute will not include training\nscores.\nComputing training scores is used to get insights on how different\nparameter settings impact the overfitting/underfitting trade-off.\nHowever computing the scores on the training set can be computationally\nexpensive and is not strictly required to select the parameters that\nyield the best generalization performance.\n",
         "name": "return_train_score",
         "type": "boolean"
       }
@@ -1472,7 +1482,7 @@
   },
   {
     "name": "sklearn.naive_bayes.ComplementNB",
-    "description": "The Complement Naive Bayes classifier described in Rennie et al. (2003).\n\nThe Complement Naive Bayes classifier was designed to correct the \"severe\nassumptions\" made by the standard Multinomial Naive Bayes classifier. It is\nparticularly suited for imbalanced data sets.\n\nRead more in the :ref:`User Guide <complement_naive_bayes>`.\n\n.. versionadded:: 0.20\n",
+    "description": "The Complement Naive Bayes classifier described in Rennie et al. (2003).\n\nThe Complement Naive Bayes classifier was designed to correct the \"severe\nassumptions\" made by the standard Multinomial Naive Bayes classifier. It is\nparticularly suited for imbalanced data sets.\n\nRead more in the :ref:`User Guide <complement_naive_bayes>`.\n",
     "attributes": [
       {
         "default": "1.0",
@@ -1600,7 +1610,7 @@
   },
   {
     "name": "sklearn.neighbors.KNeighborsRegressor",
-    "description": "Regression based on k-nearest neighbors.\n\nThe target is predicted by local interpolation of the targets\nassociated of the nearest neighbors in the training set.\n\nRead more in the :ref:`User Guide <regression>`.\n\n.. versionadded:: 0.9\n",
+    "description": "Regression based on k-nearest neighbors.\n\nThe target is predicted by local interpolation of the targets\nassociated of the nearest neighbors in the training set.\n\nRead more in the :ref:`User Guide <regression>`.\n",
     "attributes": [
       {
         "default": 5,
@@ -1794,10 +1804,10 @@
   },
   {
     "name": "sklearn.pipeline.FeatureUnion",
-    "description": "Concatenates results of multiple transformer objects.\n\nThis estimator applies a list of transformer objects in parallel to the\ninput data, then concatenates the results. This is useful to combine\nseveral feature extraction mechanisms into a single transformer.\n\nParameters of the transformers may be set using its name and the parameter\nname separated by a '__'. A transformer may be replaced entirely by\nsetting the parameter with its name to another transformer, removed by\nsetting to 'drop' or disabled by setting to 'passthrough' (features are\npassed without transformation).\n\nRead more in the :ref:`User Guide <feature_union>`.\n\n.. versionadded:: 0.13\n",
+    "description": "Concatenates results of multiple transformer objects.\n\nThis estimator applies a list of transformer objects in parallel to the\ninput data, then concatenates the results. This is useful to combine\nseveral feature extraction mechanisms into a single transformer.\n\nParameters of the transformers may be set using its name and the parameter\nname separated by a '__'. A transformer may be replaced entirely by\nsetting the parameter with its name to another transformer, removed by\nsetting to 'drop' or disabled by setting to 'passthrough' (features are\npassed without transformation).\n\nRead more in the :ref:`User Guide <feature_union>`.\n",
     "attributes": [
       {
-        "description": "List of transformer objects to be applied to the data. The first\nhalf of each tuple is the name of the transformer. The transformer can\nbe 'drop' for it to be ignored or can be 'passthrough' for features to\nbe passed unchanged.\n\n.. versionadded:: 1.1\nAdded the option `\"passthrough\"`.\n\n.. versionchanged:: 0.22\nDeprecated `None` as a transformer in favor of 'drop'.\n",
+        "description": "List of transformer objects to be applied to the data. The first\nhalf of each tuple is the name of the transformer. The transformer can\nbe 'drop' for it to be ignored or can be 'passthrough' for features to\nbe passed unchanged.\n\n.. versionadded:: 1.1\nAdded the option `\"passthrough\"`.\n",
         "name": "transformer_list"
       },
       {
@@ -1854,12 +1864,12 @@
     "description": "\nEncode categorical features as a one-hot numeric array.\n\nThe input to this transformer should be an array-like of integers or\nstrings, denoting the values taken on by categorical (discrete) features.\nThe features are encoded using a one-hot (aka 'one-of-K' or 'dummy')\nencoding scheme. This creates a binary column for each category and\nreturns a sparse matrix or dense array (depending on the ``sparse_output``\nparameter).\n\nBy default, the encoder derives the categories based on the unique values\nin each feature. Alternatively, you can also specify the `categories`\nmanually.\n\nThis encoding is needed for feeding categorical data to many scikit-learn\nestimators, notably linear models and SVMs with the standard kernels.\n\nNote: a one-hot encoding of y labels should use a LabelBinarizer\ninstead.\n\nRead more in the :ref:`User Guide <preprocessing_categorical_features>`.\nFor a comparison of different encoders, refer to:\n:ref:`sphx_glr_auto_examples_preprocessing_plot_target_encoder.py`.\n",
     "attributes": [
       {
-        "description": "Categories (unique values) per feature:\n\n- 'auto' : Determine categories automatically from the training data.\n- list : ``categories[i]`` holds the categories expected in the ith\ncolumn. The passed categories should not mix strings and numeric\nvalues within a single feature, and should be sorted in case of\nnumeric values.\n\nThe used categories can be found in the ``categories_`` attribute.\n\n.. versionadded:: 0.20\n",
+        "description": "Categories (unique values) per feature:\n\n- 'auto' : Determine categories automatically from the training data.\n- list : ``categories[i]`` holds the categories expected in the ith\ncolumn. The passed categories should not mix strings and numeric\nvalues within a single feature, and should be sorted in case of\nnumeric values.\n\nThe used categories can be found in the ``categories_`` attribute.\n",
         "name": "categories",
         "default": "auto"
       },
       {
-        "description": "Specifies a methodology to use to drop one of the categories per\nfeature. This is useful in situations where perfectly collinear\nfeatures cause problems, such as when feeding the resulting data\ninto an unregularized linear regression model.\n\nHowever, dropping one category breaks the symmetry of the original\nrepresentation and can therefore induce a bias in downstream models,\nfor instance for penalized linear classification or regression models.\n\n- None : retain all features (the default).\n- 'first' : drop the first category in each feature. If only one\ncategory is present, the feature will be dropped entirely.\n- 'if_binary' : drop the first category in each feature with two\ncategories. Features with 1 or more than 2 categories are\nleft intact.\n- array : ``drop[i]`` is the category in feature ``X[:, i]`` that\nshould be dropped.\n\nWhen `max_categories` or `min_frequency` is configured to group\ninfrequent categories, the dropping behavior is handled after the\ngrouping.\n\n.. versionadded:: 0.21\nThe parameter `drop` was added in 0.21.\n\n.. versionchanged:: 0.23\nThe option `drop='if_binary'` was added in 0.23.\n\n.. versionchanged:: 1.1\nSupport for dropping infrequent categories.\n",
+        "description": "Specifies a methodology to use to drop one of the categories per\nfeature. This is useful in situations where perfectly collinear\nfeatures cause problems, such as when feeding the resulting data\ninto an unregularized linear regression model.\n\nHowever, dropping one category breaks the symmetry of the original\nrepresentation and can therefore induce a bias in downstream models,\nfor instance for penalized linear classification or regression models.\n\n- None : retain all features (the default).\n- 'first' : drop the first category in each feature. If only one\ncategory is present, the feature will be dropped entirely.\n- 'if_binary' : drop the first category in each feature with two\ncategories. Features with 1 or more than 2 categories are\nleft intact.\n- array : ``drop[i]`` is the category in feature ``X[:, i]`` that\nshould be dropped.\n\nWhen `max_categories` or `min_frequency` is configured to group\ninfrequent categories, the dropping behavior is handled after the\ngrouping.\n\n.. versionchanged:: 1.1\nSupport for dropping infrequent categories.\n",
         "name": "drop",
         "default": null
       },
@@ -1924,7 +1934,7 @@
   },
   {
     "name": "sklearn.preprocessing.LabelEncoder",
-    "description": "Encode target labels with value between 0 and n_classes-1.\n\nThis transformer should be used to encode target values, *i.e.* `y`, and\nnot the input `X`.\n\nRead more in the :ref:`User Guide <preprocessing_targets>`.\n\n.. versionadded:: 0.12\n"
+    "description": "Encode target labels with value between 0 and n_classes-1.\n\nThis transformer should be used to encode target values, *i.e.* `y`, and\nnot the input `X`.\n\nRead more in the :ref:`User Guide <preprocessing_targets>`.\n"
   },
   {
     "name": "sklearn.preprocessing.MultiLabelBinarizer",
@@ -2061,7 +2071,7 @@
       },
       {
         "default": "scale",
-        "description": "Kernel coefficient for 'rbf', 'poly' and 'sigmoid'.\n\n- if ``gamma='scale'`` (default) is passed then it uses\n1 / (n_features * X.var()) as value of gamma,\n- if 'auto', uses 1 / n_features\n- if float, must be non-negative.\n\n.. versionchanged:: 0.22\nThe default value of ``gamma`` changed from 'auto' to 'scale'.\n",
+        "description": "Kernel coefficient for 'rbf', 'poly' and 'sigmoid'.\n\n- if ``gamma='scale'`` (default) is passed then it uses\n1 / (n_features * X.var()) as value of gamma,\n- if 'auto', uses 1 / n_features\n- if float, must be non-negative.\n",
         "name": "gamma",
         "optional": true,
         "type": "float32"
@@ -2122,7 +2132,7 @@
       },
       {
         "default": "ovr",
-        "description": "Whether to return a one-vs-rest ('ovr') decision function of shape\n(n_samples, n_classes) as all other classifiers, or the original\none-vs-one ('ovo') decision function of libsvm which has shape\n(n_samples, n_classes * (n_classes - 1) / 2). However, note that\ninternally, one-vs-one ('ovo') is always used as a multi-class strategy\nto train models; an ovr matrix is only constructed from the ovo matrix.\nThe parameter is ignored for binary classification.\n\n.. versionchanged:: 0.19\ndecision_function_shape is 'ovr' by default.\n\n.. versionadded:: 0.17\n*decision_function_shape='ovr'* is recommended.\n\n.. versionchanged:: 0.17\nDeprecated *decision_function_shape='ovo' and None*.\n",
+        "description": "Whether to return a one-vs-rest ('ovr') decision function of shape\n(n_samples, n_classes) as all other classifiers, or the original\none-vs-one ('ovo') decision function of libsvm which has shape\n(n_samples, n_classes * (n_classes - 1) / 2). However, note that\ninternally, one-vs-one ('ovo') is always used as a multi-class strategy\nto train models; an ovr matrix is only constructed from the ovo matrix.\nThe parameter is ignored for binary classification.\n",
         "name": "decision_function_shape"
       },
       {
@@ -2134,7 +2144,7 @@
       },
       {
         "default": false,
-        "description": "If true, ``decision_function_shape='ovr'``, and number of classes > 2,\n:term:`predict` will break ties according to the confidence values of\n:term:`decision_function`; otherwise the first class among the tied\nclasses is returned. Please note that breaking ties comes at a\nrelatively high computational cost compared to a simple predict. See\n:ref:`sphx_glr_auto_examples_svm_plot_svm_tie_breaking.py` for an\nexample of its usage with ``decision_function_shape='ovr'``.\n\n.. versionadded:: 0.22\n",
+        "description": "If true, ``decision_function_shape='ovr'``, and number of classes > 2,\n:term:`predict` will break ties according to the confidence values of\n:term:`decision_function`; otherwise the first class among the tied\nclasses is returned. Please note that breaking ties comes at a\nrelatively high computational cost compared to a simple predict. See\n:ref:`sphx_glr_auto_examples_svm_plot_svm_tie_breaking.py` for an\nexample of its usage with ``decision_function_shape='ovr'``.\n",
         "name": "break_ties",
         "optional": true,
         "type": "boolean"
