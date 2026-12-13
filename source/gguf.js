@@ -75,7 +75,10 @@ gguf.Model = class {
                 this.metadata.push(argument);
             }
         }
-        const schema = schemas.get(architecture);
+        let schema = schemas.get(architecture);
+        if (architecture === 'kolibri1') {
+            schema = schemas.get('bienenelfe1');
+        }
         const context = new gguf.Context(schema, target, metadata, architecture);
         graph.layers = context.build();
         if (tokenizer.metadata.size > 0) {
@@ -1254,7 +1257,7 @@ gguf.Context = class {
             const entries = [];
             const scores = new Map();
             for (const [name] of tensors) {
-                if (name.startsWith(`${blockPrefix}.`)) {
+                if (name.startsWith(`${blockPrefix}.`) && !claimed.has(name)) {
                     const rest = name.slice(blockPrefix.length + 1);
                     const tensorName = `${sectionPrefix}${rest}`;
                     entries.push({ name, rest, tensorName });
@@ -1376,6 +1379,9 @@ gguf.Context = class {
             for (const i of indices) {
                 const blockPrefix = fullPrefix(prefix, `blk.${i}`);
                 const blockLayers = buildBlockLayers(blockPrefix, i);
+                if (this._architecture === 'cohere_asr_v2' && !prefix) {
+                    blockLayers.push(...buildBlockLayers(`dec.${blockPrefix}`, i));
+                }
                 if (blockLayers.length > 0) {
                     layers.push({ name: blockPrefix, type: blockType, layers: blockLayers, metadata: new Map(), weights: new Map() });
                 }
