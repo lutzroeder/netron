@@ -81,7 +81,7 @@ install() {
     esac
     ${python} -m pip install --quiet "${onnx_src_dir}"
     ${python} -m pip install --quiet --upgrade flatbuffers numpy packaging protobuf sympy
-    ${python} -m pip install --quiet --upgrade onnxruntime --pre --extra-index https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/ORT-Nightly/pypi/simple/
+    ${python} -m pip install --quiet --upgrade onnxruntime
     deactivate
 }
 
