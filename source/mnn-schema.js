@@ -2638,6 +2638,8 @@ MNN.OpType = {
     FusedLinear: 307, '307': 'FusedLinear',
     GatedRMSNorm: 308, '308': 'GatedRMSNorm',
     IndexedLinear: 309, '309': 'IndexedLinear',
+    SparseAttentionIndexer: 310, '310': 'SparseAttentionIndexer',
+    HyperConnection: 401, '401': 'HyperConnection',
     Extra: 512, '512': 'Extra',
     ConvInt8: 513, '513': 'ConvInt8',
     Int8ToFloat: 514, '514': 'Int8ToFloat',
@@ -2705,6 +2707,36 @@ MNN.StringVec = class StringVec {
     }
 };
 
+MNN.SparseAttentionAlgorithm = {
+    QSA: 0, '0': 'QSA',
+    SlidingWindow: 1, '1': 'SlidingWindow'
+};
+
+MNN.SparseAttentionIndexerParam = class SparseAttentionIndexerParam {
+
+    static decode(reader, position) {
+        const $ = new MNN.SparseAttentionIndexerParam();
+        $.algorithm = reader.int8_(position, 4, 0);
+        $.kv_cache = reader.bool_(position, 6, true);
+        $.compress_ratio = reader.int32_(position, 8, 4);
+        $.token_budget = reader.int32_(position, 10, 2048);
+        $.epsilon = reader.float32_(position, 12, 0.000001);
+        $.window_size = reader.int32_(position, 14, 0);
+        return $;
+    }
+
+    static decodeText(reader, json) {
+        const $ = new MNN.SparseAttentionIndexerParam();
+        $.algorithm = MNN.SparseAttentionAlgorithm[json.algorithm];
+        $.kv_cache = reader.value(json.kv_cache, true);
+        $.compress_ratio = reader.value(json.compress_ratio, 4);
+        $.token_budget = reader.value(json.token_budget, 2048);
+        $.epsilon = reader.value(json.epsilon, 0.000001);
+        $.window_size = reader.value(json.window_size, 0);
+        return $;
+    }
+};
+
 MNN.AttentionParam = class AttentionParam {
 
     static decode(reader, position) {
@@ -2715,6 +2747,7 @@ MNN.AttentionParam = class AttentionParam {
         $.kv_shared_layer_index = reader.int32_(position, 10, -1);
         $.mhq_quant = reader.tables(position, 12, MNN.TensorQuantInfo);
         $.output_c4 = reader.bool_(position, 14, false);
+        $.has_token_indices = reader.bool_(position, 16, false);
         return $;
     }
 
@@ -2726,6 +2759,7 @@ MNN.AttentionParam = class AttentionParam {
         $.kv_shared_layer_index = reader.value(json.kv_shared_layer_index, -1);
         $.mhq_quant = reader.objects(json.mhq_quant, MNN.TensorQuantInfo);
         $.output_c4 = reader.value(json.output_c4, false);
+        $.has_token_indices = reader.value(json.has_token_indices, false);
         return $;
     }
 };
@@ -3118,6 +3152,7 @@ MNN.OpParameter = class {
             case 102: return MNN.RoPEParam.decode(reader, position);
             case 103: return MNN.FusedLinearParam.decode(reader, position);
             case 104: return MNN.IndexedLinearParam.decode(reader, position);
+            case 105: return MNN.SparseAttentionIndexerParam.decode(reader, position);
             default: return undefined;
         }
     }
@@ -3228,6 +3263,7 @@ MNN.OpParameter = class {
             case 'RoPEParam': return MNN.RoPEParam.decodeText(reader, json);
             case 'FusedLinearParam': return MNN.FusedLinearParam.decodeText(reader, json);
             case 'IndexedLinearParam': return MNN.IndexedLinearParam.decodeText(reader, json);
+            case 'SparseAttentionIndexerParam': return MNN.SparseAttentionIndexerParam.decodeText(reader, json);
             default: return undefined;
         }
     }

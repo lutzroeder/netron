@@ -1,5 +1,25 @@
 [
   {
+    "name": "acc.alloc",
+    "summary": "Allocate device memory",
+    "description": "Allocates device memory on the current OpenACC device and produces a\n    pointer to it. The op takes no device operand, so the device is the one\n    the runtime has selected. This op is not valid inside device regions. The\n    memory is released by a matching `acc.free`.\n\n    The allocation size is specified by an allocated type `allocType` with\n    optional variadic `counts` multipliers (total size is\n    `sizeof(allocType) * product(counts)`). To allocate a given number of bytes,\n    use byte-sized type such as `i8` along with the byte count in `count(...)`.\n\n    The `async` clause operand selects the queue the allocation is ordered on.\n    `asyncOnly` gives an `async` clause without a value.\n\n    Example:\n    ```mlir\n    %p0 = acc.alloc f32 async() -> !llvm.ptr\n    %p1 = acc.alloc f32 count(%n : index) async() -> !llvm.ptr\n    %p2 = acc.alloc i8 count(%bytes : i64) async() -> !llvm.ptr\n    ```",
+    "operands": [
+      { "name": "counts", "type": "Variadic<IntOrIndex>" },
+      { "name": "asyncOperand", "type": "Optional<IntOrIndex>" }
+    ],
+    "results": [
+      { "name": "ptr", "type": "OpenACC_PointerLikeType" }
+    ],
+    "attributes": [
+      { "name": "allocType", "type": "TypeAttr" },
+      { "name": "asyncOnly", "type": "UnitAttr" }
+    ],
+    "traits": [
+      { "type": "AttrSizedOperandSegments" }
+    ],
+    "assemblyFormat": "$allocType (`count` `(` $counts^ `:` type($counts) `)`)?\n    `async` `(` ($asyncOperand^ `:` type($asyncOperand))? `)`\n    prop-dict attr-dict `->` type($ptr)"
+  },
+  {
     "name": "acc.atomic.capture",
     "summary": "performs an atomic capture",
     "description": "This operation performs an atomic capture.\n\n    The region has the following allowed forms:\n\n    ```\n      acc.atomic.capture {\n        acc.atomic.update ...\n        acc.atomic.read ...\n        acc.terminator\n      }\n\n      acc.atomic.capture {\n        acc.atomic.read ...\n        acc.atomic.update ...\n        acc.terminator\n      }\n\n      acc.atomic.capture {\n        acc.atomic.read ...\n        acc.atomic.write ...\n        acc.terminator\n      }\n    ```",
@@ -568,6 +588,19 @@
     "assemblyFormat": "($sym_visibility^)? $sym_name `:` $type attr-dict-with-keyword\n    `init` $initRegion\n    `copy` $copyRegion\n    (`destroy` $destroyRegion^)?"
   },
   {
+    "name": "acc.free",
+    "summary": "Free device memory allocated by acc.alloc",
+    "description": "Releases device memory that `acc.alloc` allocated. This op is not valid\n    inside device regions. The `async` clause operand selects the queue the\n    release is ordered on, with the same meaning as for `acc.alloc`.",
+    "operands": [
+      { "name": "ptr", "type": "OpenACC_PointerLikeType" },
+      { "name": "asyncOperand", "type": "Optional<IntOrIndex>" }
+    ],
+    "attributes": [
+      { "name": "asyncOnly", "type": "UnitAttr" }
+    ],
+    "assemblyFormat": "$ptr `async` `(` ($asyncOperand^ `:` type($asyncOperand))? `)`\n        prop-dict attr-dict `:` type($ptr)"
+  },
+  {
     "name": "acc.get_extent",
     "summary": "Extract extent from OpenACC data bounds.",
     "description": "This operation extracts the extent value from an `acc.bounds` value.\n    If the data bounds does not have an extent specified, it is computed\n    from the upperbound.\n\n    Example:\n    ```mlir\n    %extent = acc.get_extent %bounds : (!acc.data_bounds_ty) -> index\n    ```",
@@ -1121,11 +1154,11 @@
     "summary": "Accumulate an SSA value into a reduction variable",
     "description": "Accumulates a scalar SSA value into a pointer-like reduction variable.\n\n    Example:\n    ```mlir\n    %private = memref.alloca() {acc.par_dims = #acc<par_dims[thread_x]>} : memref<i32>\n    memref.store %c0, %private[] : memref<i32>\n    %partial = scf.parallel (%iv) = (%c0) to (%cN) step (%c1) init (%c0) -> i32 {\n      %v = memref.load %data[%iv] : memref<Nxi32>\n      scf.reduce(%v : i32) {\n      ^bb0(%lhs: i32, %rhs: i32):\n        %sum = arith.addi %lhs, %rhs : i32\n        scf.reduce.return %sum : i32\n      }\n    } {acc.par_dims = #acc<par_dims[thread_x]>}\n    acc.reduction_accumulate %partial to %private <add>\n        par_dims(#acc<par_dims[thread_x]>) : i32 -> memref<i32>\n    acc.reduction_combine %private into %shared <add>\n        par_dims(#acc<par_dims[thread_x]>) : memref<i32>\n    ```",
     "operands": [
-      { "name": "value", "type": "AnyTypeOf<[AnyInteger, AnyFloat, AnyComplex]>" },
+      { "name": "value", "type": "AnyTypeOf<[AnyInteger, AnyFloat, AnyComplex, OpenACC_ReducibleTypeInterface]>" },
       { "name": "memref", "type": "OpenACC_PointerLikeType" }
     ],
     "attributes": [
-      { "name": "reductionOperator", "type": "OpenACC_ReductionOperatorAttr{none|add|mul|max|min|iand|ior|xor|eqv|neqv|land|lor|maximumf|minimumf|maxnumf|minnumf}" },
+      { "name": "reductionOperator", "type": "OpenACC_ReductionOperatorAttr{none|add|mul|max|min|maxs|maxu|mins|minu|maximumf|minimumf|maxnumf|minnumf|iand|ior|xor|eqv|neqv|land|lor}" },
       { "name": "par_dims", "type": "OpenACC_GPUParallelDimsAttr" }
     ],
     "assemblyFormat": "$value `to` $memref $reductionOperator\n    `par_dims` `(` qualified($par_dims) `)` `:` type($value) `->`\n    type($memref) attr-dict"
@@ -1139,7 +1172,7 @@
       { "name": "bounds", "type": "OpenACC_DataBoundsType" }
     ],
     "attributes": [
-      { "name": "reductionOperator", "type": "OpenACC_ReductionOperatorAttr{none|add|mul|max|min|iand|ior|xor|eqv|neqv|land|lor|maximumf|minimumf|maxnumf|minnumf}" },
+      { "name": "reductionOperator", "type": "OpenACC_ReductionOperatorAttr{none|add|mul|max|min|maxs|maxu|mins|minu|maximumf|minimumf|maxnumf|minnumf|iand|ior|xor|eqv|neqv|land|lor}" },
       { "name": "par_dims", "type": "OpenACC_GPUParallelDimsAttr" }
     ],
     "assemblyFormat": "$memref `bounds` `(` $bounds `)` $reductionOperator\n    `par_dims` `(` qualified($par_dims) `)` `:` type($memref) attr-dict"
@@ -1153,7 +1186,7 @@
       { "name": "srcMemref", "type": "OpenACC_AnyPointerOrMappableType" }
     ],
     "attributes": [
-      { "name": "reductionOperator", "type": "OpenACC_ReductionOperatorAttr{none|add|mul|max|min|iand|ior|xor|eqv|neqv|land|lor|maximumf|minimumf|maxnumf|minnumf}" },
+      { "name": "reductionOperator", "type": "OpenACC_ReductionOperatorAttr{none|add|mul|max|min|maxs|maxu|mins|minu|maximumf|minimumf|maxnumf|minnumf|iand|ior|xor|eqv|neqv|land|lor}" },
       { "name": "par_dims", "type": "OptionalAttr<OpenACC_GPUParallelDimsAttr>" }
     ],
     "assemblyFormat": "$srcMemref `into` $destMemref $reductionOperator\n    (`par_dims` `(` qualified($par_dims)^ `)`)?\n    `:` type($destMemref) attr-dict"
@@ -1172,6 +1205,18 @@
     "assemblyFormat": "$srcVar `into` $destVar `:` type($srcVar) $region\n    attr-dict"
   },
   {
+    "name": "acc.reduction_destroy",
+    "summary": "Destroy a private reduction variable (recipe)",
+    "description": "This operation provides materialized destroy code from an OpenACC\n    reduction recipe. The region releases the private reduction storage\n    created by `acc.reduction_init`, after it has been combined into the\n    original variable. The region is terminated by `acc.yield` with no\n    operands.\n\n    The `privateVar` operand is the private reduction variable, typically the\n    result of `acc.reduction_init`. The region has no arguments and refers to\n    the private variable directly. A transformation that removes the private\n    copy must also remove this operation.",
+    "operands": [
+      { "name": "privateVar", "type": "OpenACC_AnyPointerOrMappableType" }
+    ],
+    "regions": [
+      { "name": "region", "type": "SizedRegion<1>" }
+    ],
+    "assemblyFormat": "$privateVar `:` type($privateVar) $region attr-dict"
+  },
+  {
     "name": "acc.reduction_init",
     "summary": "Allocate and initialize a reduction variable from a recipe",
     "description": "This operation provides materialized allocation and initialization for a\n    private reduction variable from an OpenACC reduction recipe. The region\n    contains the recipe's init code and must yield a single value (the private\n    reduction storage) via `acc.yield`.\n\n    The `var` operand is the original/shared reduction variable. The\n    `reduction_operator` specifies the reduction kind (e.g. add, mul).\n\n    The optional `bounds` operands describe the element range of the reduction\n    variable (as `acc.bounds` ops) when it refers to an array section. They\n    carry the section's bound information.",
@@ -1183,7 +1228,7 @@
       { "name": "result", "type": "OpenACC_AnyPointerOrMappableType" }
     ],
     "attributes": [
-      { "name": "reductionOperator", "type": "OpenACC_ReductionOperatorAttr{none|add|mul|max|min|iand|ior|xor|eqv|neqv|land|lor|maximumf|minimumf|maxnumf|minnumf}" }
+      { "name": "reductionOperator", "type": "OpenACC_ReductionOperatorAttr{none|add|mul|max|min|maxs|maxu|mins|minu|maximumf|minimumf|maxnumf|minnumf|iand|ior|xor|eqv|neqv|land|lor}" }
     ],
     "regions": [
       { "name": "region", "type": "AnyRegion" }
@@ -1201,7 +1246,7 @@
       { "name": "sym_name", "type": "SymbolNameAttr" },
       { "name": "sym_visibility", "type": "OptionalAttr<StrAttr>" },
       { "name": "type", "type": "TypeAttr" },
-      { "name": "reductionOperator", "type": "OpenACC_ReductionOperatorAttr{none|add|mul|max|min|iand|ior|xor|eqv|neqv|land|lor|maximumf|minimumf|maxnumf|minnumf}" }
+      { "name": "reductionOperator", "type": "OpenACC_ReductionOperatorAttr{none|add|mul|max|min|maxs|maxu|mins|minu|maximumf|minimumf|maxnumf|minnumf|iand|ior|xor|eqv|neqv|land|lor}" }
     ],
     "regions": [
       { "name": "initRegion", "type": "AnyRegion" },
@@ -2150,6 +2195,36 @@
     "assemblyFormat": "$source $static_offsets attr-dict `:` type($source) `to` type($result)"
   },
   {
+    "name": "amdg.extract_tensor_descriptor_fields",
+    "summary": "Decode scalar fields of a TDM descriptor",
+    "description": "Returns the global base pointer, rank i32 bounds, rank i64 element strides,\n    and an i32 predicate, in that order. Dimensions use Triton's\n    outermost-to-innermost order.",
+    "operands": [
+      { "name": "desc", "type": "TT_TensorDescType" }
+    ],
+    "results": [
+      { "name": "fields", "type": "Variadic<AnyType>" }
+    ],
+    "assemblyFormat": "$desc attr-dict `:` qualified(type($desc)) `->` `(` type($fields) `)`"
+  },
+  {
+    "name": "amdg.global_reduce",
+    "summary": "Global reduction for TDM emulation",
+    "description": "Atomically reduces each active value into its global pointer, with release\n    ordering and GPU scope. The global-reduction lowering pass orders the\n    operation against asynchronous TDM accesses and replaces it with atomics.",
+    "operands": [
+      { "name": "ptr", "type": "TT_PtrTensor" },
+      { "name": "val", "type": "TT_Tensor" },
+      { "name": "mask", "type": "Optional<TT_BoolTensor>" }
+    ],
+    "attributes": [
+      { "name": "atomic_rmw_op", "type": "TT_AtomicRMWAttr{and|or|xor|add|fadd|max|min|umax|umin|exch}" }
+    ],
+    "traits": [
+      { "type": "TypesMatchWith<'val', 'ptr', 'getPointerTypeSameShape($_self)'>" },
+      { "type": "TypesMatchWith<'val', 'mask', 'getI1SameShape($_self)'>" }
+    ],
+    "assemblyFormat": "$atomic_rmw_op `,` $ptr `,` $val (`,` $mask^)? attr-dict `:` type(operands)"
+  },
+  {
     "name": "amdg.in_thread_transpose",
     "summary": "Perform transpose of register values belonging to each threads",
     "description": "This operation performs a layout transpose over values in registers per thread.\n    Specifically, given the input layout's blocked layout, it transposes the two last dimensions(rank-1 and rank-2)\n    along the register dimension of the underlying linear layout.\n\n    Conversion example:\n    * input layout: blocked layout with sizePerThread=[2, 2], order=[0, 1]. It's linear layout register bases = [[1, 0], [2, 0], [0, 1], [0, 2]]\n    * output layout: same thread and warp bases as in input, register bases = [[0, 1], [0, 2], [1, 0], [2, 0]]\n\n    This operation enables efficient coalesced loading from HBM with following vectorized writing to shared memory\n    in cases when HBM and shared memory order differ and target AMD hardware does not natively support this transposition.\n    This is a specific variant of ttg.convert_layout and will be converted to ttg.convert_layout when lowering to llvm.\n    We do not want this conversion to be optimized out, because we need to explicitly materialize instructions\n    to transpose within each thread after loading from HBM and before writing to shared memory.",
@@ -2889,7 +2964,7 @@
   {
     "name": "amdgpu.raw_buffer_atomic_cmpswap",
     "summary": "Raw Buffer Atomic compare-and-swap",
-    "description": "The `amdgpu.raw_buffer_atomic_cmpswap` op is a wrapper around the\n    buffer-based atomic compare-and-swap min available on AMD GPUs.\n\n    The index into the buffer is computed as for `memref.store` with the addition\n    of `indexOffset` (which is used to aid in emitting vectorized code) and,\n    if present `sgprOffset` (which is added after bounds checks and includes\n    any non-zero offset on the memref type).\n\n    All indexing components are given in terms of the memref's element size, not\n    the byte lengths required by the intrinsic.\n\n    Out of bounds atomic operations are ignored in hardware.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
+    "description": "The `amdgpu.raw_buffer_atomic_cmpswap` op is a wrapper around the\n    buffer-based atomic compare-and-swap min available on AMD GPUs.\n\n    The index into the buffer is computed as for `memref.store` with the addition\n    of `indexOffset` (which is used to aid in emitting vectorized code) and,\n    if present `sgprOffset`, which contributes to bounds checks on GFX9.\n\n    All indexing components are given in terms of the memref's element size, not\n    the byte lengths required by the intrinsic.\n\n    Out of bounds atomic operations are ignored in hardware.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
     "operands": [
       { "name": "src", "type": "AnyType" },
       { "name": "cmp", "type": "AnyType" },
@@ -2913,7 +2988,7 @@
   {
     "name": "amdgpu.raw_buffer_atomic_fadd",
     "summary": "Raw Buffer Floating-point Atomic Add (MI-* only)",
-    "description": "The `amdgpu.raw_buffer_atomic_fadd` op is a wrapper around the\n    buffer-based atomic floating point addition available on the MI-* series\n    of AMD GPUs.\n\n    The index into the buffer is computed as for `memref.store` with the addition\n    of `indexOffset` (which is used to aid in emitting vectorized code) and,\n    if present `sgprOffset` (which is added after bounds checks and includes\n    any non-zero offset on the memref type).\n\n    All indexing components are given in terms of the memref's element size, not\n    the byte lengths required by the intrinsic.\n\n    The op returns the value observed before the atomic update.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
+    "description": "The `amdgpu.raw_buffer_atomic_fadd` op is a wrapper around the\n    buffer-based atomic floating point addition available on the MI-* series\n    of AMD GPUs.\n\n    The index into the buffer is computed as for `memref.store` with the addition\n    of `indexOffset` (which is used to aid in emitting vectorized code) and,\n    if present `sgprOffset`, which contributes to bounds checks on GFX9.\n\n    All indexing components are given in terms of the memref's element size, not\n    the byte lengths required by the intrinsic.\n\n    The op returns the value observed before the atomic update.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
     "operands": [
       { "name": "value", "type": "AnyTypeOf<[F32, VectorOfLengthAndType<[2], [F16, BF16]>]>" },
       { "name": "memref", "type": "AnyMemRef" },
@@ -2936,7 +3011,7 @@
   {
     "name": "amdgpu.raw_buffer_atomic_fmax",
     "summary": "Raw Buffer Floating-point Atomic Max (non-GFX9)",
-    "description": "The `amdgpu.raw_buffer_atomic_fmax` op is a wrapper around the\n    buffer-based atomic floating point max available on AMD GPUs (except GFX9).\n\n    The index into the buffer is computed as for `memref.store` with the addition\n    of `indexOffset` (which is used to aid in emitting vectorized code) and,\n    if present `sgprOffset` (which is added after bounds checks and includes\n    any non-zero offset on the memref type).\n\n    All indexing components are given in terms of the memref's element size, not\n    the byte lengths required by the intrinsic.\n\n    The op returns the value observed before the atomic update. Out of bounds\n    atomic operations are ignored in hardware.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
+    "description": "The `amdgpu.raw_buffer_atomic_fmax` op is a wrapper around the\n    buffer-based atomic floating point max available on AMD GPUs (except GFX9).\n\n    The index into the buffer is computed as for `memref.store` with the addition\n    of `indexOffset` (which is used to aid in emitting vectorized code) and,\n    if present `sgprOffset`, which contributes to bounds checks on GFX9.\n\n    All indexing components are given in terms of the memref's element size, not\n    the byte lengths required by the intrinsic.\n\n    The op returns the value observed before the atomic update. Out of bounds\n    atomic operations are ignored in hardware.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
     "operands": [
       { "name": "value", "type": "AnyTypeOf<[F32, F64]>" },
       { "name": "memref", "type": "AnyMemRef" },
@@ -2959,7 +3034,7 @@
   {
     "name": "amdgpu.raw_buffer_atomic_smax",
     "summary": "Raw Buffer Signed Integer Atomic Max",
-    "description": "The `amdgpu.raw_buffer_atomic_smax` op is a wrapper around the\n    buffer-based atomic signed integer max available on AMD GPUs.\n\n    The index into the buffer is computed as for `memref.store` with the addition\n    of `indexOffset` (which is used to aid in emitting vectorized code) and,\n    if present `sgprOffset` (which is added after bounds checks and includes\n    any non-zero offset on the memref type).\n\n    All indexing components are given in terms of the memref's element size, not\n    the byte lengths required by the intrinsic.\n\n    The op returns the value observed before the atomic update. Out of bounds\n    atomic operations are ignored in hardware.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
+    "description": "The `amdgpu.raw_buffer_atomic_smax` op is a wrapper around the\n    buffer-based atomic signed integer max available on AMD GPUs.\n\n    The index into the buffer is computed as for `memref.store` with the addition\n    of `indexOffset` (which is used to aid in emitting vectorized code) and,\n    if present `sgprOffset`, which contributes to bounds checks on GFX9.\n\n    All indexing components are given in terms of the memref's element size, not\n    the byte lengths required by the intrinsic.\n\n    The op returns the value observed before the atomic update. Out of bounds\n    atomic operations are ignored in hardware.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
     "operands": [
       { "name": "value", "type": "I32" },
       { "name": "memref", "type": "AnyMemRef" },
@@ -2982,7 +3057,7 @@
   {
     "name": "amdgpu.raw_buffer_atomic_umin",
     "summary": "Raw Buffer Unsigned Integer Atomic Min",
-    "description": "The `amdgpu.raw_buffer_atomic_umin` op is a wrapper around the\n    buffer-based atomic signed integer min available on AMD GPUs.\n\n    The index into the buffer is computed as for `memref.store` with the addition\n    of `indexOffset` (which is used to aid in emitting vectorized code) and,\n    if present `sgprOffset` (which is added after bounds checks and includes\n    any non-zero offset on the memref type).\n\n    All indexing components are given in terms of the memref's element size, not\n    the byte lengths required by the intrinsic.\n\n    The op returns the value observed before the atomic update. Out of bounds\n    atomic operations are ignored in hardware.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
+    "description": "The `amdgpu.raw_buffer_atomic_umin` op is a wrapper around the\n    buffer-based atomic signed integer min available on AMD GPUs.\n\n    The index into the buffer is computed as for `memref.store` with the addition\n    of `indexOffset` (which is used to aid in emitting vectorized code) and,\n    if present `sgprOffset`, which contributes to bounds checks on GFX9.\n\n    All indexing components are given in terms of the memref's element size, not\n    the byte lengths required by the intrinsic.\n\n    The op returns the value observed before the atomic update. Out of bounds\n    atomic operations are ignored in hardware.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
     "operands": [
       { "name": "value", "type": "I32" },
       { "name": "memref", "type": "AnyMemRef" },
@@ -3005,7 +3080,7 @@
   {
     "name": "amdgpu.raw_buffer_load",
     "summary": "Raw Buffer load, exposing GCN features",
-    "description": "The `amdgpu.raw_buffer_load` op is a wrapper around the buffer load intrinsics\n    available on AMD GPUs, including extensions in newer GPUs.\n\n    The index into the buffer is computed as for `memref.load` with the additon\n    of `indexOffset` and `sgprOffset` (which **may or may not** be considered\n    in bounds checks and includes any offset present on the memref type if it's\n    non-zero).\n\n    All indices and offsets are in units of the memref's data type and are\n    converted to bytes during lowering.\n\n    When a load is out of bounds, the instruction returns zero.\n    Partially-out of bounds have chipset-dependent behavior: whether reading\n    2 elements starting at index 7 of a `memref<8xf32>` returns the last element\n    in the first vector component depends on the architecture.\n\n    The memref struct is converted into a buffer resource (a V#) and the arguments\n    are translated to intrinsic arguments as follows:\n    - The base address of the buffer is the base address of the memref\n    - The stride is 0 to enable raw mode\n    - The number of records is the size of the memref, in bytes\n      In the case of dynamically-shaped memrefs, this is computed at runtime\n      as max_d (size(d) * stride(d)) * sizeof(elementType(memref))\n    - The offset enable bit is 1, the index enable bit is 0.\n    - The thread ID addition bit is off\n    - If `boundsCheck` is false and the target chipset is RDNA, OOB_SELECT is set\n      to 2 to disable bounds checks, otherwise it is 3\n    - The cache coherency bits are off",
+    "description": "The `amdgpu.raw_buffer_load` op is a wrapper around the buffer load intrinsics\n    available on AMD GPUs, including extensions in newer GPUs.\n\n    The index into the buffer is computed as for `memref.load` with the additon\n    of `indexOffset` and `sgprOffset`, which contributes to bounds checks on GFX9.\n\n    All indices and offsets are in units of the memref's data type and are\n    converted to bytes during lowering.\n    The memref's own offset is applied to the buffer resource's base address.\n\n    On GFX9, the raw-buffer address is out of bounds if\n    `zext(voffset) + immoffset >= usub_sat(num_records, soffset)`, where the\n    addition is 33-bit, the comparison is unsigned, and `usub_sat` is 32-bit\n    unsigned subtraction clamped at zero. These are the instruction operands\n    after byte scaling and lowering; `soffset` holds the byte-scaled `sgprOffset`\n    and `num_records` is the buffer size in bytes.\n\n    When a load is out of bounds, the instruction returns zero.\n    Partially-out of bounds have chipset-dependent behavior: whether reading\n    2 elements starting at index 7 of a `memref<8xf32>` returns the last element\n    in the first vector component depends on the architecture.\n\n    The memref struct is converted into a buffer resource (a V#) and the arguments\n    are translated to intrinsic arguments as follows:\n    - The base address of the buffer is the base address of the memref\n    - The stride is 0 to enable raw mode\n    - The number of records is the size of the memref, in bytes\n      In the case of dynamically-shaped memrefs, this is computed at runtime\n      as max_d (size(d) * stride(d)) * sizeof(elementType(memref))\n    - The offset enable bit is 1, the index enable bit is 0.\n    - The thread ID addition bit is off\n    - If `boundsCheck` is false and the target chipset is RDNA, OOB_SELECT is set\n      to 2 to disable bounds checks, otherwise it is 3\n    - The cache coherency bits are off",
     "operands": [
       { "name": "memref", "type": "AnyMemRef" },
       { "name": "indices", "type": "Variadic<I32>" },
@@ -3026,7 +3101,7 @@
   {
     "name": "amdgpu.raw_buffer_store",
     "summary": "Raw Buffer Store, exposing GCN features",
-    "description": "The `amdgpu.raw_buffer_store` op is a wrapper around the buffer store\n    intrinsics available on AMD GPUs, including extensions in newer GPUs.\n\n    The store index is computed as in `memref.store` with the addition of\n    `indexOffset` (which is included for uniformity with atomics and may be useful\n    when writing vectorized code) and `sgprOffset` (which is added after bounds\n    checks and implicitly includes the offset of the memref type if non-zero).\n    All index components are in terms of the elements of the memref, not bytes,\n    and are scaled up appropriately.\n\n    Out of bounds stores are ignored in hardware.\n    Wthether a vector write that includes some in-bounds and soeme out-of-bounds\n    components is partically completed is chipset-dependent.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
+    "description": "The `amdgpu.raw_buffer_store` op is a wrapper around the buffer store\n    intrinsics available on AMD GPUs, including extensions in newer GPUs.\n\n    The store index is computed as in `memref.store` with the addition of\n    `indexOffset` (which is included for uniformity with atomics and may be useful\n    when writing vectorized code) and `sgprOffset`, which contributes to bounds\n    checks on GFX9.\n    All index components are in terms of the elements of the memref, not bytes,\n    and are scaled up appropriately.\n\n    Out of bounds stores are ignored in hardware.\n    Wthether a vector write that includes some in-bounds and soeme out-of-bounds\n    components is partically completed is chipset-dependent.\n\n    See `amdgpu.raw_buffer_load` for a description of how the underlying\n    instruction is constructed.",
     "operands": [
       { "name": "value", "type": "AnyType" },
       { "name": "memref", "type": "AnyMemRef" },
@@ -6476,7 +6551,7 @@
   {
     "name": "bufferization.dealloc",
     "summary": "deallocates the given memrefs if no alias is retained",
-    "description": "This operation deallocates each of the given memrefs if there is no alias\n    to that memref in the list of retained memrefs and the corresponding\n    condition value is set. This condition can be used to indicate and pass on\n    ownership of memref values (or in other words, the responsibility of\n    deallocating that memref). If two memrefs alias each other, only one will be\n    deallocated to avoid double free situations.\n\n    The number of variadic `memref` operands (the memrefs to be deallocated)\n    must equal the number of variadic `condition` operands and correspond to\n    each other element-wise.\n\n    The `memref` operands must be the originally allocated memrefs, however, the\n    `retained` memref operands may be arbitrary memrefs.\n\n    The operands may be of any type that implements `BufferLikeType`. The\n    lowering of this operation to the `memref` dialect supports only memrefs\n    and does not lower a dealloc with an operand of any other type.\n\n    This operation returns a variadic number of `updatedConditions` operands,\n    one updated condition per retained memref. An updated condition indicates\n    the ownership of the respective retained memref. It is computed as the\n    disjunction of all `conditions` operands where the corresponding to\n    `memrefs` operand aliases with the retained memref. If the retained memref\n    has no aliases among `memrefs`, the resulting updated condition is 'false'.\n    This is because all memrefs that need to be deallocated within one basic\n    block should be added to the same `bufferization.dealloc` operation at the\n    end of the block; if no aliasing memref is present, then it does not have to\n    be deallocated and thus we don't need to claim ownership. If the memrefs to\n    be deallocated are split over multiple dealloc operations (e.g., to avoid\n    aliasing checks at runtime between the `memref` operands), then the results\n    have to be manually combined using an `arith.ori` operation and all of them\n    still require the same list of `retained` memref operands unless the\n    (potentially empty) set of aliasing memrefs can be determined statically. In\n    that case, the `updatedCondition` operand can be replaced accordingly (e.g.,\n    by a canonicalizer).\n\n    Example:\n    ```mlir\n    %0:3 = bufferization.dealloc (%a0, %a1 : memref<2xf32>, memref<4xi32>)\n      if (%cond0, %cond1) retain (%r0, %r1, %r2 : memref<?xf32>, memref<f64>,\n      memref<2xi32>)\n    ```\n    Deallocation will be called on `%a0` if `%cond0` is 'true' and neither\n    `%r0`, `%r1`, or `%r2` are aliases of `%a0`. `%a1` will be deallocated when\n    `%cond1` is set to 'true' and none of `%r0`, `%r1`, `%r2`, and `%a0` are\n    aliases.\n\n    Note that this can be an expensive operation if there are many operands that\n    cannot be optimized away. The runtime cost of this operation (assuming that\n    nothing is optimized away) is `O(|memrefs|^2+|memrefs|*|retained|)`. The\n    cost in terms of memory space is `O(|memrefs|+|retained|)`. As a result, it\n    is recommended to place it carefully in the IR such that most operands can\n    be optimized away by running the `buffer-deallocation-simplification` pass.",
+    "description": "This operation deallocates each of the given memrefs if there is no alias\n    to that memref in the list of retained memrefs and the corresponding\n    condition value is set. This condition can be used to indicate and pass on\n    ownership of memref values (or in other words, the responsibility of\n    deallocating that memref). If two memrefs alias each other, only one will be\n    deallocated to avoid double free situations.\n\n    The number of variadic `memref` operands (the memrefs to be deallocated)\n    must equal the number of variadic `condition` operands and correspond to\n    each other element-wise.\n\n    The `memref` operands must be the originally allocated memrefs, however, the\n    `retained` memref operands may be arbitrary memrefs.\n\n    The operands may be of any type that implements `BufferLikeType`. The\n    lowering of this operation builds each operand's deallocation with the\n    `AllocationOpInterface` of an allocation operation and each operand's\n    allocation id with the operand's `BufferLikeType`.\n\n    This operation returns a variadic number of `updatedConditions` operands,\n    one updated condition per retained memref. An updated condition indicates\n    the ownership of the respective retained memref. It is computed as the\n    disjunction of all `conditions` operands where the corresponding to\n    `memrefs` operand aliases with the retained memref. If the retained memref\n    has no aliases among `memrefs`, the resulting updated condition is 'false'.\n    This is because all memrefs that need to be deallocated within one basic\n    block should be added to the same `bufferization.dealloc` operation at the\n    end of the block; if no aliasing memref is present, then it does not have to\n    be deallocated and thus we don't need to claim ownership. If the memrefs to\n    be deallocated are split over multiple dealloc operations (e.g., to avoid\n    aliasing checks at runtime between the `memref` operands), then the results\n    have to be manually combined using an `arith.ori` operation and all of them\n    still require the same list of `retained` memref operands unless the\n    (potentially empty) set of aliasing memrefs can be determined statically. In\n    that case, the `updatedCondition` operand can be replaced accordingly (e.g.,\n    by a canonicalizer).\n\n    Example:\n    ```mlir\n    %0:3 = bufferization.dealloc (%a0, %a1 : memref<2xf32>, memref<4xi32>)\n      if (%cond0, %cond1) retain (%r0, %r1, %r2 : memref<?xf32>, memref<f64>,\n      memref<2xi32>)\n    ```\n    Deallocation will be called on `%a0` if `%cond0` is 'true' and neither\n    `%r0`, `%r1`, or `%r2` are aliases of `%a0`. `%a1` will be deallocated when\n    `%cond1` is set to 'true' and none of `%r0`, `%r1`, `%r2`, and `%a0` are\n    aliases.\n\n    Note that this can be an expensive operation if there are many operands that\n    cannot be optimized away. The runtime cost of this operation (assuming that\n    nothing is optimized away) is `O(|memrefs|^2+|memrefs|*|retained|)`. The\n    cost in terms of memory space is `O(|memrefs|+|retained|)`. As a result, it\n    is recommended to place it carefully in the IR such that most operands can\n    be optimized away by running the `buffer-deallocation-simplification` pass.",
     "operands": [
       { "name": "memrefs", "type": "Variadic<Bufferization_BufferLikeTypeInterface>" },
       { "name": "conditions", "type": "Variadic<I1>" },
@@ -19450,6 +19525,29 @@
     "hasCustomAssemblyFormat": true
   },
   {
+    "name": "iree_linalg_ext.choose_qparams_affine",
+    "summary": "Computes affine quantization parameters from real values.",
+    "description": "Computes the `scale` and optional `zero_point` with which\n    `iree_linalg_ext.quantize_affine` maps `input` onto the quantized range\n    `[quant_min, quant_max]`.\n\n    `indexing_maps` holds one map per operand: input, scale, then zero point\n    when present. As in `quantize_affine`, the input map is a permutation and\n    the parameter maps are projected permutations, which have to be equal.\n    Every iteration dimension that the parameter maps do not index is reduced,\n    so each parameter element describes one block of input elements:\n\n    - per-tensor: `affine_map<(d0, d1) -> ()>`\n    - per-token:  `affine_map<(d0, d1, d2) -> (d0, d1)>`\n    - per-block:  `affine_map<(d0, d1, d2) -> (d0, d1)>` over an input whose\n                  blocked dimension has been expanded.\n\n    With `min_neg = min(min(block), 0)`, `max_pos = max(max(block), 0)` and\n    `qrange = quant_max - quant_min`, `mapping` selects:\n\n    - `symmetric`:\n      ```\n      scale = max(max(-min_neg, max_pos) / (qrange / 2), eps)\n      zero_point = (quant_min + quant_max + 1) floordiv 2\n      ```\n    - `asymmetric`:\n      ```\n      scale = max((max_pos - min_neg) / qrange, eps)\n      zero_point = clamp(quant_min - round(min_neg / scale),\n                         quant_min, quant_max)\n      ```\n    - `asymmetric_min_error`, which takes the zero point of the bound whose\n      error is smaller:\n      ```\n      scale = max((max_pos - min_neg) / qrange, eps)\n      zero_point = round(clamp(\n          quant_min + min_neg / scale + quant_max + max_pos / scale > 0\n            ? quant_min - min_neg / scale : quant_max - max_pos / scale,\n          quant_min, quant_max))\n      ```\n    - `symmetric_qmax`, which divides by `quant_max`:\n      ```\n      scale = max(max(-min_neg, max_pos), eps) / quant_max\n      zero_point = 0\n      ```\n\n    `round` breaks ties to even. The arithmetic is performed in the element\n    type of `input`; the results are then converted to the element types of\n    `scale` and `zero_point`. A block without elements has `scale = 1` and\n    `zero_point = 0`. A NaN input propagates into the scale of its block.\n\n    `zero_point` is optional, since the symmetric mappings may not need it.\n    `zp_unsigned` declares that its signless elements are unsigned.\n\n    Example:\n\n    ```mlir\n    %scale, %zp = iree_linalg_ext.choose_qparams_affine\n        <indexing_maps = [affine_map<(d0, d1) -> (d0, d1)>,\n                          affine_map<(d0, d1) -> (d0)>,\n                          affine_map<(d0, d1) -> (d0)>],\n         mapping = asymmetric,\n         quant_min = -128, quant_max = 127, eps = 1.1920928955078125e-07>\n        ins(%x : tensor<128x64xf32>)\n        outs(%s, %z : tensor<128xf32>, tensor<128xi64>)\n        -> tensor<128xf32>, tensor<128xi64>\n    ```",
+    "operands": [
+      { "name": "input", "type": "AnyRankedTensor" },
+      { "name": "scale", "type": "AnyRankedTensor" },
+      { "name": "zero_point", "type": "Optional<AnyRankedTensor>" }
+    ],
+    "results": [
+      { "name": "results", "type": "Variadic<AnyRankedTensor>" }
+    ],
+    "attributes": [
+      { "name": "indexing_maps", "type": "TypedArrayAttrBase<AffineMapAttr>" },
+      { "name": "mapping", "type": "IREELinalgExt_QuantizationMappingAttr{symmetric|asymmetric|asymmetric_min_error|symmetric_qmax}" },
+      { "name": "quant_min", "type": "IREELinalgExt_QuantizationBoundAttr" },
+      { "name": "quant_max", "type": "IREELinalgExt_QuantizationBoundAttr" },
+      { "name": "eps", "type": "F64Attr" },
+      { "name": "zp_unsigned", "type": "UnitAttr" }
+    ],
+    "assemblyFormat": "prop-dict attr-dict\n    `ins` `(` $input `:` type($input) `)`\n    `outs` `(` $scale (`,` $zero_point^)? `:`\n               type($scale) (`,` type($zero_point)^)? `)`\n    (`->` type($results)^)?",
+    "hasCustomAssemblyFormat": true
+  },
+  {
     "name": "iree_linalg_ext.custom_op",
     "summary": "Custom operation for compiling with IREE.",
     "description": "This operation is meant to allow computation sequences that are fused at\n    tile level prescriptively. This is to account for cases where such fusion\n    cannot/is not yet discovered appropriately.\n\n    The operation implements all the interfaces needed to be able to\n    1. Compile e2e using IREE\n    2. Still be able to fuse with other operations that the compiler can\n       figure out automatically.\n\n    Similar to how `LinalgOp`s represent a perfectly nested loop computation\n    with\n    - `indexing_maps` representing how the `ins`/`outs` are accessed\n    - `region` representing the scalar computation performed\n    - `iterator_types` representing the dependence along each iteration space\n      dimension\n    this operation represent a tiled computation with perfectly nested\n    inter-tile loop nest.\n    - `indexing_maps` represent what slices slices of the `ins`/`outs` are\n      needed for each iteration of the tiled computation.\n    - `region` represents the tiled computation performed using these slices\n    - `iterator_types` represents the dependence between tiles along each\n      iteration space.\n\n    Some modifications required to handle the tile-level semantics are\n    - Some dimensions of operands might not be accessed by dimensions of the\n      inter-tile iteration space. This means that along these dimensions the\n      slice size matches the dimension size. This access pattern of operands\n      is captured in the respective indexing map using a `symbol` to represent\n      that the entire dimension needs to be sliced.\n    - The basic block arguments of the region represent the slice of the\n      operand. These are either scalar types (if the corresponding operand is a\n      scalar), or a `tensor` type with dynamic shapes (if the corresponding\n      operand is a `tensor` type).\n\n    For example, one could represent a prescriptively fused matmul computation\n    as follows\n\n    ```\n    %0:2 = iree_linalg_ext.custom_op {\n        indexing_maps = [affine_map<(d0, d1)[s0, s1] -> (d0, s0)>,\n                         affine_map<(d0, d1)[s0, s1] -> (s0, s1)>,\n                         affine_map<(d0, d1)[s0, s1] -> (s1, d1)>,\n                         affine_map<(d0, d1)[s0, s1] -> (d0, s1)>,\n                         affine_map<(d0, d1)[s0, s1] -> (d0, d1)],\n        iterator_types = [\"parallel\", \"parallel\"]}\n        ins(%lhs1, %rhs1, %rhs2\n            : tensor<1000000x?xf32>, tensor<?x?xf32>, tensor<?x?xf32>)\n        outs(%outs1, %outs2 : tensor<1000000x?xf32>, tensor<1000000x?xf32>) {\n      ^bb0(%t0 : tensor<?x?xf32>, %t1 : tensor<?x?xf32>, %t2 : tensor<?x?xf32>,\n           %t3 : tensor<?x?xf32>, %t4 : tensor<?x?xf32>) :\n        %0 = linalg.matmul ins(%t0, %t1 : tensor<?x?xf32>, tensor<?x?xf32>)\n            outs(%t3 : tensor<?x?xf32>) -> tensor<?x?xf32>\n        %1 = linalg.matmul ins(%0, %t2 : tensor<?x?xf32>, tensor<?x?xf32>)\n            outs(%t4 : tensor<?x?xf32>) -> tensor<?x?xf32>\n        iree_linalg_ext.yield %0, %1 : tensor<?x?xf32>, tensor<?x?xf32>\n    } -> tensor<1000000x?xf32>, tensor<x?xf32>\n    ```",
@@ -23445,7 +23543,8 @@
       { "name": "uwtable_kind", "type": "OptionalAttr<UWTableKindAttr>" },
       { "name": "use_sample_profile", "type": "OptionalAttr<BoolAttr>" },
       { "name": "disable_tail_calls", "type": "OptionalAttr<BoolAttr>" },
-      { "name": "sample_profile_suffix_elision_policy", "type": "OptionalAttr<StrAttr>" }
+      { "name": "sample_profile_suffix_elision_policy", "type": "OptionalAttr<StrAttr>" },
+      { "name": "partition", "type": "OptionalAttr<StrAttr>" }
     ],
     "regions": [
       { "name": "body", "type": "AnyRegion" }
@@ -27221,6 +27320,10 @@
       { "name": "res_attrs", "type": "OptionalAttr<TypedArrayAttrBase<DictionaryAttr>>" },
       { "name": "branch_weights", "type": "OptionalAttr<DenseI32ArrayAttr>" },
       { "name": "CConv", "type": "DefaultValuedAttr<CConv, CConv::C>" },
+      { "name": "memory_effects", "type": "OptionalAttr<LLVM_MemoryEffectsAttr>" },
+      { "name": "no_unwind", "type": "UnitAttr" },
+      { "name": "will_return", "type": "UnitAttr" },
+      { "name": "noreturn", "type": "UnitAttr" },
       { "name": "default_func_attrs", "type": "OptionalAttr<DictionaryAttr>" },
       { "name": "uniform_work_group_size", "type": "UnitAttr" },
       { "name": "strictfp", "type": "UnitAttr" },
@@ -27368,7 +27471,8 @@
       { "name": "dbg_exprs", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_DIGlobalVariableExpressionAttr>>" },
       { "name": "visibility_", "type": "DefaultValuedAttr<Visibility{hidden|protected}, mlir::LLVM::Visibility::Default>" },
       { "name": "target_specific_attrs", "type": "OptionalAttr<ArrayAttr>" },
-      { "name": "sym_visibility", "type": "OptionalAttr<StrAttr>" }
+      { "name": "sym_visibility", "type": "OptionalAttr<StrAttr>" },
+      { "name": "partition", "type": "OptionalAttr<StrAttr>" }
     ],
     "regions": [
       { "name": "initializer", "type": "AnyRegion" }
@@ -33225,6 +33329,27 @@
     "assemblyFormat": "$input attr-dict `:` type($input)"
   },
   {
+    "name": "nvgpu.addf",
+    "summary": "Floating-point addition of scalars or vectors",
+    "description": "The `nvgpu.addf` op performs an element-wise floating-point addition of\n    `lhs` and `rhs`, which are either scalars or vectors of any non-zero rank\n    of the same type.\n\n    The op lowers to `nvvm.addf`. Vectors are split into chunks that map to\n    the native PTX instructions: f16, bf16 and f32 vectors are processed two\n    elements at a time using the packed `add.f16x2`, `add.bf16x2` and\n    `add.f32x2` instructions, and f64 vectors one element at a time. An odd\n    trailing element is processed with the scalar instruction.\n\n    The `rnd`, `sat` and `ftz` attributes specify the rounding mode,\n    saturation mode and flush-to-zero behavior respectively, with the same\n    semantics and restrictions as `nvvm.addf`.\n\n    Example:\n    ```mlir\n    %r = nvgpu.addf %a, %b : f32\n    %r = nvgpu.addf %a, %b : vector<8xf16>\n    %r = nvgpu.addf %a, %b <{rnd = #nvvm.fp_rnd_mode<rz>, ftz = true}>\n        : vector<2x3xf32>\n    ```",
+    "operands": [
+      { "name": "lhs", "type": "NVGPU_FloatArithType" },
+      { "name": "rhs", "type": "NVGPU_FloatArithType" }
+    ],
+    "results": [
+      { "name": "res", "type": "NVGPU_FloatArithType" }
+    ],
+    "attributes": [
+      { "name": "rnd", "type": "DefaultValuedAttr<ConfinedAttr<FPRoundingModeAttr{none|rn|rm|rp|rz|rna|rs}, [EnumAttrIsOneOf<FPRoundingModeAttr{none|rn|rm|rp|rz|rna|rs}, [FPRoundingModeNone, FPRoundingModeRM, FPRoundingModeRN, FPRoundingModeRP, FPRoundingModeRZ]>]>, NVVM::FPRoundingMode::NONE>" },
+      { "name": "sat", "type": "DefaultValuedAttr<ConfinedAttr<SaturationModeAttr{none|satfinite|sat}, [EnumAttrIsOneOf<SaturationModeAttr{none|satfinite|sat}, [SaturationModeNone, SaturationModeSat]>]>, NVVM::SaturationMode::NONE>" },
+      { "name": "ftz", "type": "DefaultValuedAttr<BoolAttr, false>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "$lhs `,` $rhs prop-dict attr-dict `:` type($res)"
+  },
+  {
     "name": "nvgpu.device_async_copy",
     "summary": "device-side asynchronous copy",
     "description": "The `nvgpu.device_async_copy` op initiates an asynchronous copy operation of\n    elements from source (global memory) to the destination (shared memory)\n    without blocking the thread. The async copy is added to a group.\n\n    This op is meant to be used with `nvgpu.device_async_create_group` and\n    `nvgpu.device_async_wait` to synchronize copies as explained in those ops\n    descriptions.\n\n    `bypassL1` attribute is hint to the hardware to bypass the L1 cache during\n    async copy, this hint may be ignored by the hardware.\n\n    `dstElements` attribute is the total number of elements written to\n    destination (shared memory).\n\n    `srcElements` argument is the total number of elements read from\n    source (global memory).\n\n    `srcElements` is an optional argument and when present the op only reads\n    `srcElements` number of elements from the source (global memory) and zero fills\n    the rest of the elements in the destination (shared memory).\n\n    In order to do a copy and wait for the result we need the following\n    combination:\n    ```\n    // copy 1.\n    %cp1 = nvgpu.device_async_copy %A[%c0], %B[%c0], 4 :memref<16xf32> to memref<16xf32, 3>\n    // copy 2.\n    %cp2 = nvgpu.device_async_copy %C[%c0], %D[%c0], 4 : memref<16xf32> to memref<16xf32, 3>\n    // group 1 contains copy 1 and copy 2.\n    %token1 = nvgpu.device_async_create_group %cp1, %cp2\n    // copy 3.\n    %cp3 = nvgpu.device_async_copy %E[%c0], %F[%c0], 4 : memref<16xf32> to memref<16xf32, 3>\n    // group 2 contains copy 3.\n    %token2 = nvgpu.device_async_create_group %cp3\n    // after the wait copy 1 and copy 2 are complete.\n    nvgpu.device_async_wait %token1\n    // after the wait copy 3 is complete.\n    nvgpu.device_async_wait %token2\n    ```\n\n    Example:\n\n    ```mlir\n    %0 = nvgpu.device_async_copy %src[%c0, %c0], %dst[%c0, %c0, %c0], 4 :\n      memref<4x5xf32> to memref<2x7x5xf32, 3>\n    ```",
@@ -33457,6 +33582,27 @@
       { "type": "SameOperandsAndResultType" }
     ],
     "assemblyFormat": "$in prop-dict attr-dict `:` type($out)"
+  },
+  {
+    "name": "nvgpu.subf",
+    "summary": "Floating-point subtraction of scalars or vectors",
+    "description": "The `nvgpu.subf` op performs an element-wise floating-point subtraction of\n    `rhs` from `lhs`, which are either scalars or vectors of any non-zero rank\n    of the same type.\n\n    The op lowers to `nvvm.subf`, and vectors are split in the same way as for\n    `nvgpu.addf`. It supports the same types and attributes as `nvgpu.addf`.\n\n    Example:\n    ```mlir\n    %r = nvgpu.subf %a, %b : bf16\n    %r = nvgpu.subf %a, %b : vector<4xf32>\n    %r = nvgpu.subf %a, %b <{sat = #nvvm.sat_mode<sat>}> : vector<2x4xf16>\n    ```",
+    "operands": [
+      { "name": "lhs", "type": "NVGPU_FloatArithType" },
+      { "name": "rhs", "type": "NVGPU_FloatArithType" }
+    ],
+    "results": [
+      { "name": "res", "type": "NVGPU_FloatArithType" }
+    ],
+    "attributes": [
+      { "name": "rnd", "type": "DefaultValuedAttr<ConfinedAttr<FPRoundingModeAttr{none|rn|rm|rp|rz|rna|rs}, [EnumAttrIsOneOf<FPRoundingModeAttr{none|rn|rm|rp|rz|rna|rs}, [FPRoundingModeNone, FPRoundingModeRM, FPRoundingModeRN, FPRoundingModeRP, FPRoundingModeRZ]>]>, NVVM::FPRoundingMode::NONE>" },
+      { "name": "sat", "type": "DefaultValuedAttr<ConfinedAttr<SaturationModeAttr{none|satfinite|sat}, [EnumAttrIsOneOf<SaturationModeAttr{none|satfinite|sat}, [SaturationModeNone, SaturationModeSat]>]>, NVVM::SaturationMode::NONE>" },
+      { "name": "ftz", "type": "DefaultValuedAttr<BoolAttr, false>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "$lhs `,` $rhs prop-dict attr-dict `:` type($res)"
   },
   {
     "name": "nvgpu.tma.async.load",
@@ -35657,6 +35803,26 @@
       { "name": "res", "type": "I32" }
     ],
     "assemblyFormat": "attr-dict `:` type($res)"
+  },
+  {
+    "name": "nvvm.read.ptx.sreg.locality.domain.id",
+    "results": [
+      { "name": "res", "type": "I32" }
+    ],
+    "attributes": [
+      { "name": "range", "type": "OptionalAttr<LLVM_ConstantRangeAttr>" }
+    ],
+    "assemblyFormat": "(`range` $range^)? attr-dict `:` type($res)"
+  },
+  {
+    "name": "nvvm.read.ptx.sreg.locality.domain.supplemental.sm",
+    "results": [
+      { "name": "res", "type": "I32" }
+    ],
+    "attributes": [
+      { "name": "range", "type": "OptionalAttr<LLVM_ConstantRangeAttr>" }
+    ],
+    "assemblyFormat": "(`range` $range^)? attr-dict `:` type($res)"
   },
   {
     "name": "nvvm.read.ptx.sreg.nclusterid.x",
@@ -45573,6 +45739,15 @@
     "assemblyFormat": "attr-dict $srcA `,` $srcB `->` $old `[` $byteSel `]` `:` type($res)"
   },
   {
+    "name": "rocdl.dispatch.index",
+    "summary": "Read the hardware dispatch index",
+    "description": "Get the dispatch index of the current execution, which is a hardware-provided\n    value used for certain low-level operations.\n\n    Example:\n    ```mlir\n    %dispatch.index = rocdl.dispatch.index : i32\n    ```\n\n    This operation is only available on GPUs with architected SGPRs (gfx12+).",
+    "results": [
+      { "name": "res", "type": "I32" }
+    ],
+    "assemblyFormat": "attr-dict `:` type($res)"
+  },
+  {
     "name": "rocdl.dot4.f32.bf8.bf8",
     "description": "Packed intra-lane dot-product with no clamp control.\n    Computes `res = sum_i a[i]*b[i] + c`. Covers the full-f16/bf16\n    accumulator forms (`fdot2.f16.f16`, `fdot2.bf16.bf16`) and the\n    FP8/BF8 `dot4.f32.*` variants, whose hardware instructions have no\n    CLAMP bit in their modifier word.\n\n    Example:\n    ```mlir\n    %r = rocdl.dot4.f32.bf8.bf8%a, %b, %c : (i32,i32,f32) ->f32```",
     "operands": [
@@ -45627,6 +45802,18 @@
   {
     "name": "rocdl.ds_bpermute",
     "description": "Perform a backward permute (pull) operation across lanes using DS/LDS permute hardware.\n\n    Each lane reads the value of `src` from the lane whose byte address is\n    given by `index` (i.e. lane id = `index / 4`).\n\n    This is “backward” (pull) in contrast to `ds_permute_b32`, which is\n    “forward” (push/scatter).\n\n    Example:\n    ```mlir\n    // Backward permute across lanes (pull from selected lane).\n    %0 = rocdl.ds_bpermute %index, %src : (i32, i32) -> i32\n    ```",
+    "operands": [
+      { "name": "index", "type": "I32" },
+      { "name": "src", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "I32" }
+    ],
+    "assemblyFormat": "$index `,` $src  attr-dict `:` `(` type($index) `,` type($src) `)` `->` type($res)"
+  },
+  {
+    "name": "rocdl.ds_permute",
+    "description": "Perform a forward permute (scatter) across lanes.\n\n    Each active lane sends its `src` value to the destination lane\n    selected by `index`, which is expressed in bytes (4 bytes per lane).\n    In contrast, `rocdl.ds_bpermute` reads from the selected lane.\n\n    Example:\n    ```mlir\n    // Scatter each lane's value to the lane selected by %index.\n    %0 = rocdl.ds_permute %index, %src : (i32, i32) -> i32\n    ```",
     "operands": [
       { "name": "index", "type": "I32" },
       { "name": "src", "type": "I32" }
@@ -50296,7 +50483,7 @@
   {
     "name": "sdy.all_gather",
     "summary": "Performs an all-gather communication along axes",
-    "description": "Gathers chunks of a tensor along axes specified in `gathering_axes`.\n\n    The `gathering_axes` is a list of lists of axes. The outer list is over the\n    dimensions of the tensor. Each inner list specifies the axes along which a\n    separate gather should be performed on the respective dimension. It will be\n    applied to the sharding of the operand (`tensor`) to obtain the sharding of\n    the result (`out_sharding`).\n\n    Note that `out_sharding` is not used to determine the sharding of the\n    result. Instead, the sharding of the result is determined by the sharding of\n    the operand and the `gathering_axes`, and `out_sharding` must match this\n    inferred sharding.\n\n    Example:\n    ```mlir\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"a\", \"b\", \"c\"}, {}, {\"d\"}\\]>]>} : tensor<8x8x8xf32>\n    %2 = sdy.all_gather [{\"b\", \"c\"}, {}, {\"d\"}\\] %1 out_sharding=<@mesh, [{\"a\"}, {}, {}\\]> : tensor<8x8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `Sdy_CollectiveOpInterface`.\n    - Elements in `gathering_axes` must satisfy the constraints listed in\n      `AxisRefListAttr`.\n    - Applying `gathering_axes` to the operand sharding gets `out_sharding`.",
+    "description": "Gathers chunks of a tensor along axes specified in `gathering_axes`.\n\n    The `gathering_axes` is a list of lists of axes. The outer list is over the\n    dimensions of the tensor. Each inner list specifies the axes along which a\n    separate gather should be performed on the respective dimension. It will be\n    applied to the sharding of the operand (`tensor`) to obtain the sharding of\n    the result (`out_sharding`).\n\n    Note that `out_sharding` is not used to determine the sharding of the\n    result. Instead, the sharding of the result is determined by the sharding of\n    the operand and the `gathering_axes`, and `out_sharding` must match this\n    inferred sharding.\n\n    Example:\n    ```mlir\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"a\", \"b\", \"c\"}, {}, {\"d\"}]>]>} : tensor<8x8x8xf32>\n    %2 = sdy.all_gather [{\"b\", \"c\"}, {}, {\"d\"}]%1 out_sharding=<@mesh, [{\"a\"}, {}, {}]> : tensor<8x8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `CollectiveOpInterface`.\n    - Elements in `gathering_axes` must satisfy the constraints listed in\n      `AxisRefListAttr`.\n    - Applying `gathering_axes` to the operand sharding gets `out_sharding`.",
     "operands": [
       { "name": "tensor", "type": "AnyShaped" }
     ],
@@ -50315,8 +50502,8 @@
   },
   {
     "name": "sdy.all_reduce",
-    "summary": "Perform an all-reduce comunication along axes",
-    "description": "Reduces chunks of a tensor along axes specified in `reduction_axes`.\n    The order of `reduction_axes` is not important for the result, but can\n    affect the order of the corresponding replica groups.\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `Sdy_CollectiveOpInterface`.\n    - `reduction_axes` must satisfy the constraints listed in `AxisRefListAttr`.\n    - `reduction_axes` must be sorted w.r.t. the mesh.\n    - The operand sharding and `out_sharding` must have equivalent dimension\n      shardings.\n    - `reduction_axes` must not overlap with the operand dimension sharding and\n      replicated axes (it can overlap with unreduced axes).\n    - `reduction_axes` must not overlap with the unreduced axes of\n      `out_sharding`. In other words, `out_sharding` must be be replicated along\n      `reduction_axes` (implicitly or explicitly).",
+    "summary": "Performs an all-reduce communication along axes",
+    "description": "Reduces chunks of a tensor along axes specified in `reduction_axes` using\n    `reduction_op` (`sum` by default, or `max` / `min`). The order of\n    `reduction_axes` is not important for the result, but can affect the order\n    of the corresponding replica groups.\n\n    Example:\n    ```mlir\n    %1 = sdy.all_reduce {\"a\", \"b\"} %0 out_sharding=<@mesh, [{}, {}]> : tensor<8x8xf32>\n    %2 = sdy.all_reduce max {\"a\"} %0 out_sharding=<@mesh, [{}, {}]> : tensor<8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `CollectiveOpInterface`.\n    - `reduction_axes` must satisfy the constraints listed in `AxisRefListAttr`.\n    - `reduction_axes` must be sorted w.r.t. the mesh.\n    - The operand sharding and `out_sharding` must have equivalent dimension\n      shardings.\n    - `reduction_axes` must not overlap with the operand dimension sharding and\n      replicated axes (it can overlap with unreduced axes).\n    - `reduction_axes` must not overlap with the unreduced axes of\n      `out_sharding`. In other words, `out_sharding` must be replicated along\n      `reduction_axes` (implicitly or explicitly).\n    - `out_sharding` cannot introduce new unreduced axes, any unreduced axes\n      removed between the operand and `out_sharding` must match `reduction_op`,\n      and any kept unreduced axes must preserve their reduction op.",
     "operands": [
       { "name": "tensor", "type": "AnyShaped" }
     ],
@@ -50337,7 +50524,7 @@
   {
     "name": "sdy.all_slice",
     "summary": "Performs a dynamic-slice operation along axes",
-    "description": "Slices chunks of a tensor along axes specified in `slicing_axes`. There is\n    an algebric duality between `sdy.all_slice` and `sdy.all_gather`.\n\n    The `slicing_axes` is a list of lists of axes. The outer list is over the\n    dimensions of the tensor. Each inner list specifies the axes along which a\n    slice should be performed on the respective dimension. It will be applied to\n    the sharding of the operand (`tensor`) to obtain the sharding of the result\n    (`out_sharding`).\n\n    Note that `out_sharding` is not used to determine the sharding of the\n    result. Instead, the sharding of the result is determined by the sharding of\n    the operand and the `slicing_axes`, and `out_sharding` must match this\n    inferred sharding.\n\n    Example:\n    ```mlir\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"a\"}, {}, {}\\]>]>} : tensor<8x8x8xf32>\n    %2 = sdy.all_slice [{\"b\", \"c\"}, {}, {\"d\"}\\] %1 out_sharding=<@mesh, [{\"a\", \"b\", \"c\"}, {}, {\"d\"}\\]> : tensor<8x8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `Sdy_CollectiveOpInterface`.\n    - Elements in `slicing_axes` must satisfy the constraints listed in\n      `AxisRefListAttr`.\n    - Applying `slicing_axes` to the operand sharding gets `out_sharding`.",
+    "description": "Slices chunks of a tensor along axes specified in `slicing_axes`. There is\n    an algebraic duality between `sdy.all_slice` and `sdy.all_gather`.\n\n    The `slicing_axes` is a list of lists of axes. The outer list is over the\n    dimensions of the tensor. Each inner list specifies the axes along which a\n    slice should be performed on the respective dimension. It will be applied to\n    the sharding of the operand (`tensor`) to obtain the sharding of the result\n    (`out_sharding`).\n\n    Note that `out_sharding` is not used to determine the sharding of the\n    result. Instead, the sharding of the result is determined by the sharding of\n    the operand and the `slicing_axes`, and `out_sharding` must match this\n    inferred sharding.\n\n    Example:\n    ```mlir\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"a\"}, {}, {}]>]>} : tensor<8x8x8xf32>\n    %2 = sdy.all_slice [{\"b\", \"c\"}, {}, {\"d\"}]%1 out_sharding=<@mesh, [{\"a\", \"b\", \"c\"}, {}, {\"d\"}]> : tensor<8x8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `CollectiveOpInterface`.\n    - Elements in `slicing_axes` must satisfy the constraints listed in\n      `AxisRefListAttr`.\n    - Applying `slicing_axes` to the operand sharding gets `out_sharding`.",
     "operands": [
       { "name": "tensor", "type": "AnyShaped" }
     ],
@@ -50357,7 +50544,7 @@
   {
     "name": "sdy.all_to_all",
     "summary": "Performs an all-to-all communication along axes",
-    "description": "For each (axes, src_dim, tgt_dim) tuple in the parameter list, this\n    operation slices chunks of a tensor along dimension `tgt_dim` and axes\n    specified in `axes`, scatteres those chunks along the axes, and concatenates\n    them along dimension `src_dim`.\n\n    This operation is essentially a combination of an all-gather along `src_dim`\n    and `axes`, followed by an all-slice along `tgt_dim` and `axes`, i.e., a\n    suffix of the axes sharding dimension `src_dim` on the input tensor is\n    appended to the axes sharding dimension `tgt_dim` on the output tensor.\n\n    The all-to-all will be applied to the sharding of the operand (`tensor`) to\n    obtain the sharding of the result (`out_sharding`).\n\n    Note that `out_sharding` is not used to determine the sharding of the\n    result. Instead, the sharding of the result is determined by the sharding of\n    the operand, `src_dim`, `tgt_dim`, and `axes`, and `out_sharding` must match\n    this inferred sharding.\n\n    Example:\n    ```mlir\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"a\", \"b\"}, {\"c\"}, {}, {}\\]>]>} : tensor<8x8x4x4x32>\n    %2 = sdy.all_to_all [{\"b\"}: 0->2, {\"c\"}: 1->3] %1 out_sharding=<@mesh, [{\"a\"}, {}, {\"b\"}, {\"c\"}\\]> : tensor<8x8x4x4x32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `Sdy_CollectiveOpInterface`.\n    - The parameter list must not be empty.\n    - For each parameter in `params`:\n      - Elements in `axes` must satisfy the constraints of `AxisRefAttr`.\n      - `src_dim` and `tgt_dim` must be valid dimensions (non-negative and less\n      than rank of tensor).\n      - Any `src_dim` or `tgt_dim` must be unique across all parameters.\n      - `src_dim` must be sorted in ascending order across all parameters.\n    - Moving `axes` from `src_dim` to `tgt_dim` in the operand sharding gets\n      `out_sharding`.",
+    "description": "For each (axes, src_dim, tgt_dim) tuple in the parameter list, this\n    operation slices chunks of a tensor along dimension `tgt_dim` and axes\n    specified in `axes`, scatters those chunks along the axes, and concatenates\n    them along dimension `src_dim`.\n\n    This operation is essentially a combination of an all-gather along `src_dim`\n    and `axes`, followed by an all-slice along `tgt_dim` and `axes`, i.e., a\n    suffix of the axes sharding dimension `src_dim` on the input tensor is\n    appended to the axes sharding dimension `tgt_dim` on the output tensor.\n\n    The all-to-all will be applied to the sharding of the operand (`tensor`) to\n    obtain the sharding of the result (`out_sharding`).\n\n    Note that `out_sharding` is not used to determine the sharding of the\n    result. Instead, the sharding of the result is determined by the sharding of\n    the operand, `src_dim`, `tgt_dim`, and `axes`, and `out_sharding` must match\n    this inferred sharding.\n\n    Example:\n    ```mlir\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"a\", \"b\"}, {\"c\"}, {}, {}]>]>} : tensor<8x8x4x4xf32>\n    %2 = sdy.all_to_all [{\"b\"}: 0->2, {\"c\"}: 1->3] %1 out_sharding=<@mesh, [{\"a\"}, {}, {\"b\"}, {\"c\"}]> : tensor<8x8x4x4xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `CollectiveOpInterface`.\n    - The parameter list must not be empty.\n    - For each parameter in `params`:\n      - Elements in `axes` must satisfy the constraints of `AxisRefAttr`.\n      - `src_dim` and `tgt_dim` must be valid dimensions (non-negative and less\n      than rank of tensor).\n      - Any `src_dim` or `tgt_dim` must be unique across all parameters.\n      - `src_dim` must be sorted in ascending order across all parameters.\n    - Moving `axes` from `src_dim` to `tgt_dim` in the operand sharding gets\n      `out_sharding`.",
     "operands": [
       { "name": "tensor", "type": "AnyShaped" }
     ],
@@ -50377,7 +50564,7 @@
   {
     "name": "sdy.collective_permute",
     "summary": "Performs a collective-permute communication to replace axes",
-    "description": "Sends a chunk of the input tensor from each device to another to\n    reorder/replace the axes that shard the tensor.\n\n    A collective permute can transform the input sharding such that each\n    dimension must be as sharded as it was before, i.e., it must be sharded\n    along axes whose product of sizes matches that of the axes that previously\n    sharded the tensor.\n\n    This is useful for reordering axes in a single dimension or across different\n    dimensions, and swapping sharded axes with replicated ones.\n\n    In the below example, the sharded tensor size is `tensor<1x4x2xf32>`, and\n    that is preserved by the collective permute.\n\n    Example:\n    ```mlir\n    sdy.mesh @mesh = <[\"a\"=2, \"b\"=2, \"c\"=4, \"d\"=2, \"e\"=2, \"f\"=2]>\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"a\", \"c\"}, {\"f\"}, {\"d\", \"e\"}\\]>]>} : tensor<8x8x8xf32>\n    %2 = sdy.collective_permute %1 out_sharding=<@mesh, [{\"c\":(1)2, \"b\", \"f\"}, {\"a\"}, {\"e\", \"d\"}\\]> : tensor<8x8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `Sdy_CollectiveOpInterface`.\n    - If input and output sharding have different meshes, then those meshes must\n      have exactly the same axes and different order of device ids.\n    - For each dimension, the product of sharding axis sizes in `out_sharding`\n      must match that of the corresponding operand dimension sharding.",
+    "description": "Sends a chunk of the input tensor from each device to another to\n    reorder/replace the axes that shard the tensor.\n\n    A collective permute can transform the input sharding such that each\n    dimension must be as sharded as it was before, i.e., it must be sharded\n    along axes whose product of sizes matches that of the axes that previously\n    sharded the tensor.\n\n    This is useful for reordering axes in a single dimension or across different\n    dimensions, and swapping sharded axes with replicated ones.\n\n    In the below example, the sharded tensor size is `tensor<1x4x2xf32>`, and\n    that is preserved by the collective permute.\n\n    Example:\n    ```mlir\n    sdy.mesh @mesh = <[\"a\"=2, \"b\"=2, \"c\"=4, \"d\"=2, \"e\"=2, \"f\"=2]>\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"a\", \"c\"}, {\"f\"}, {\"d\", \"e\"}]>]>} : tensor<8x8x8xf32>\n    %2 = sdy.collective_permute %1 out_sharding=<@mesh, [{\"c\":(1)2, \"b\", \"f\"}, {\"a\"}, {\"e\", \"d\"}]> : tensor<8x8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `CollectiveOpInterface`.\n    - If input and output sharding have different meshes, then those meshes must\n      have exactly the same axes and different order of device ids.\n    - For each dimension, the product of sharding axis sizes in `out_sharding`\n      must match that of the corresponding operand dimension sharding.",
     "operands": [
       { "name": "tensor", "type": "AnyShaped" }
     ],
@@ -50408,7 +50595,7 @@
   {
     "name": "sdy.data_flow_edge",
     "summary": "data flow edge op.",
-    "description": "A data flow edge of some op X defines a bridge between a set of sources\n    (each is either an operand of X or an operand of X's block terminator) and\n    a set of targets (each is either a result of X or a block argument of X),\n    such that all sources and targets should be sharded in the same way.\n\n    An op can have multiple data flow edges that are orthogonal to one another.\n\n    For example:\n\n    ```mlir\n      y_0, ..., y_n = while (x_0, ..., x_n)\n                      ((pred_arg_0,... , pred_arg_n) { ... })\n                      ((body_arg_0,..., body_arg_n) {\n                        ...\n                        return return_value_0, ..., return_value_n\n                      })\n    ```\n\n    This while op has n data flow edges, the i-th data flow edges is between\n    sources `x_i`, `return_value_i` and targets `y_i`, `pred_arg_i`,\n    `body_arg_i`.\n\n    An `sdy.data_flow_edge` takes as input the owner of an edge (can be\n    any of the targets, but preferably an op result rather than a block\n    argument), which shouldn't have any other uses. This op isn't pure because\n    it can take an input that originally didn't have any uses.\n\n    The `sdy.data_flow_edge` also holds an optional sharding for all targets of\n    the edge, and that sharding should be updated instead of the targets'\n    sharding (if can be attached) during propagation. This is useful when an op\n    has many edges, as it's much more efficient to:\n    - propagate through each edge separately.\n    - update the sharding of each edge separately instead of all targets at once\n      (e.g. an op has a single immutable `TensorShardingPerValueAttr` for result\n      shardings).\n    - add each edge to the worklist separately when the sharding of a source has\n      changed.\n\n    Propagation will propagate shardings between all sources and targets of a\n    `sdy.data_flow_edge` as if it was a regular op with the sources as operands\n    and targets as results, and an identity `sdy.op_sharding_rule`. That means\n    that forward propagation is from sources to targets and backwards\n    propagation is from targets to sources.\n\n    We don't allow the input of a `sdy.data_flow_edge` to be defined by an\n    `SdyDialect` op, so we can assume that it's defined by an op that has\n    unregistered `sdy.sharding` attribute.\n\n    NOTE: it's NOT the responsibility of the `sdy.data_flow_edge` to link\n    between sources and targets, it's simply attached to the owner of the edge.\n    The op that this edge is bound to (while in the example above) is\n    responsible for providing this information.",
+    "description": "A data flow edge of some op X defines a bridge between a set of sources\n    (each is either an operand of X or an operand of X's block terminator) and\n    a set of targets (each is either a result of X or a block argument of X),\n    such that all sources and targets should be sharded in the same way.\n\n    An op can have multiple data flow edges that are orthogonal to one another.\n\n    For example:\n\n    ```mlir\n      y_0, ..., y_n = while (x_0, ..., x_n)\n                      ((pred_arg_0,... , pred_arg_n) { ... })\n                      ((body_arg_0,..., body_arg_n) {\n                        ...\n                        return return_value_0, ..., return_value_n\n                      })\n    ```\n\n    This while op has n+1 data flow edges; the i-th data flow edge is between\n    sources `x_i`, `return_value_i` and targets `y_i`, `pred_arg_i`,\n    `body_arg_i`.\n\n    An `sdy.data_flow_edge` takes as input the owner of an edge (can be\n    any of the targets, but preferably an op result rather than a block\n    argument), which shouldn't have any other uses. This op isn't pure because\n    it can take an input that originally didn't have any uses.\n\n    The `sdy.data_flow_edge` also holds an optional sharding for all targets of\n    the edge, and that sharding should be updated instead of the targets'\n    sharding (if can be attached) during propagation. This is useful when an op\n    has many edges, as it's much more efficient to:\n    - propagate through each edge separately.\n    - update the sharding of each edge separately instead of all targets at once\n      (e.g. an op has a single immutable `TensorShardingPerValueAttr` for result\n      shardings).\n    - add each edge to the worklist separately when the sharding of a source has\n      changed.\n\n    Propagation will propagate shardings between all sources and targets of a\n    `sdy.data_flow_edge` as if it was a regular op with the sources as operands\n    and targets as results, and an identity `sdy.op_sharding_rule`. That means\n    that forward propagation is from sources to targets and backwards\n    propagation is from targets to sources.\n\n    The input of an `sdy.data_flow_edge` cannot be defined by an `SdyDialect`\n    op unless that op implements `ShardableDataFlowOpInterface` (such as\n    `sdy.named_computation` or `sdy.manual_computation`).\n\n    NOTE: it's NOT the responsibility of the `sdy.data_flow_edge` to link\n    between sources and targets, it's simply attached to the owner of the edge.\n    The op that this edge is bound to (while in the example above) is\n    responsible for providing this information.",
     "operands": [
       { "name": "input", "type": "AnyShaped" }
     ],
@@ -50426,7 +50613,7 @@
   {
     "name": "sdy.func_data_flow_edge",
     "summary": "func input/output data flow edge op.",
-    "description": "A data flow edge op but for func arguments or call results.\n    When its operand is a BlockArgument; it is a bridge from the caller callOp's\n    argument to the users of the func argument. There is one func data flow edge\n    for each func argument. When its operand is an OpResult; it is a bridge\n    from the called funcOp's return value to the users of the call result. There\n    is one func data flow edge for each call result.",
+    "description": "A data flow edge op for func arguments or call results.\n\n    When its operand is a `BlockArgument`, it is a bridge from the caller\n    `func.call` argument to the users of the func argument (one edge per\n    static-shaped non-main func argument). When its operand is an `OpResult`, it\n    is a bridge from the called `func.func` return value to the users of the\n    call result (one edge per static-shaped call result).",
     "operands": [
       { "name": "operand", "type": "AnyShaped" }
     ],
@@ -50441,7 +50628,7 @@
   {
     "name": "sdy.manual_computation",
     "summary": "Multi-device parallelism operation with manual collectives",
-    "description": "Jump into a region written in terms of per-device local code with explicit\n    collectives, where logical shapes match local per-device physical buffer\n    shapes and collectives correspond exactly to physical cross-device\n    communication.\n\n    The body is local wrt the manual_axes. Propagation will occur through\n    the body on any free axes - those not in the manual_axes list.\n\n    Note that any unranked tensors are expected to have a sharding with rank 0,\n    i.e. fully replicated.\n\n    **Constraints:**\n    - Elements in `in_shardings` and `out_shardings` must satisfy the constraints listed in `TensorShardingAttr`.\n    - The number of global and local tensor inputs/outputs of the op region must match.\n    - The manual axes must come before any free axes in each dim sharding.\n    - The manual axes cannot introduce padding. Namely, the dimension size must be divisible by the corresponding manual axes size.\n    - The global and local shapes of the op regions arguments/results must match.",
+    "description": "Jump into a region written in terms of per-device local code with explicit\n    collectives, where logical shapes match local per-device physical buffer\n    shapes and collectives correspond exactly to physical cross-device\n    communication.\n\n    The body is local w.r.t. the `manual_axes`. Propagation will occur through\n    the body on any free axes (those not in `manual_axes`).\n\n    Non-shaped types use a rank-0 sharding.\n\n    **Constraints:**\n    - Elements in `in_shardings` and `out_shardings` must satisfy the constraints listed in `TensorShardingAttr`.\n    - The number of global and local tensor inputs/outputs of the op region must match.\n    - All non-empty meshes in `in_shardings` and `out_shardings` must refer to the same mesh, and `manual_axes` must refer to valid, non-overlapping, non-mergeable axes (or sub-axes) in that mesh that coexist with all axes in `in_shardings` and `out_shardings`.\n    - `manual_axes` cannot overlap with `manual_axes` of an enclosing `ManualComputationOp`.\n    - The manual axes must come before any free axes in each dim sharding.\n    - The manual axes cannot introduce padding. Namely, each global dimension size must be divisible by the product of sizes of its manual axes.\n    - Each local region argument/result dimension size must equal the corresponding global dimension size divided by the product of sizes of its manual axes.",
     "operands": [
       { "name": "tensors", "type": "Variadic<AnyType>" }
     ],
@@ -50464,7 +50651,7 @@
   {
     "name": "sdy.mesh",
     "summary": "Named mesh",
-    "description": "Defines a new named mesh. All meshes in a module must have the same number\n    of devices (except for meshes with a single device_id).\n    The mesh is a `Symbol` operation that appears in the module's\n    `SymbolTable` and can be referenced by its `name`.",
+    "description": "Defines a new named mesh. The mesh is a `Symbol` operation that appears in\n    the module's `SymbolTable` and can be referenced by its `name`.",
     "attributes": [
       { "name": "sym_name", "type": "SymbolNameAttr" },
       { "name": "mesh", "type": "Sdy_Mesh" }
@@ -50474,7 +50661,7 @@
   {
     "name": "sdy.named_computation",
     "summary": "named computation operation",
-    "description": "Groups a computation, i.e. a block of operations, and gives it a name.\n    Propagation will flow in/out of the region as if everything was inlined.\n\n    This can be used to handle propagating through call instructions to other\n    functions. Any users of Shardy should write an import/export pass that\n    converts their call ops to `sdy.named_computation` ops, duplicating/copying\n    the body of the called function into the body of the `named_computation`.\n\n    The type of each block arguments and returned values in the region must be\n    the same as the type of the operands and results type of the op.\n\n    Example:\n\n    ```mlir\n    %1 = sdy.named_computation<\"foo\">(%0) (%arg1: tensor<16x32xf32>) {\n      sdy.return %arg1 : tensor<16x32xf32>\n    } : (tensor<16x32xf32>) -> tensor<16x32xf32>\n    ```",
+    "description": "Groups a computation, i.e. a block of operations, and gives it a name.\n    Propagation flows in and out of the region as if everything were inlined.\n    Optional `in_shardings` and `out_shardings` constrain the inputs and\n    results of the computation.\n\n    Note that `sdy-propagation-pipeline` natively supports propagating through\n    `func.call` ops; `sdy.named_computation` is intended for inline named\n    regions or custom call-like abstractions.\n\n    The type of each block argument and returned value in the region must match\n    the corresponding operand and result type of the op.\n\n    Example:\n\n    ```mlir\n    %1 = sdy.named_computation<\"foo\">(%0) (%arg1: tensor<16x32xf32>) {\n      sdy.return %arg1 : tensor<16x32xf32>\n    } : (tensor<16x32xf32>) -> tensor<16x32xf32>\n    ```",
     "operands": [
       { "name": "operands", "type": "Variadic<AnyType>" }
     ],
@@ -50515,7 +50702,7 @@
   {
     "name": "sdy.reduce_scatter",
     "summary": "Performs a reduce-scatter communication along axes",
-    "description": "Reduces chunks of a tensor along axes specified in `reduce_scatter_axes`,\n    and then scatters the result along the same axes. This operation is\n    essentially a combination of an `sdy.all_reduce` followed by an\n    `sdy.all_slice` along the same `reduce_scatter_axes`.\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `Sdy_CollectiveOpInterface`.\n    - Elements in `reduce_scatter_axes` must satisfy the constraints listed in\n      `AxisRefListAttr`.\n    - Applying `reduce_scatter_axes` to the operand sharding gets\n      `out_sharding`.",
+    "description": "Reduces chunks of a tensor along axes specified in `reduce_scatter_axes`\n    using `reduction_op` (`sum` by default, or `max` / `min`), and then scatters\n    the result along the same axes. This operation is essentially a combination\n    of an `sdy.all_reduce` followed by an `sdy.all_slice` along the same\n    `reduce_scatter_axes`.\n\n    Example:\n    ```mlir\n    %1 = sdy.reduce_scatter [{\"a\"}, {}]%0 out_sharding=<@mesh, [{\"a\"}, {}]> : tensor<8x8xf32>\n    %2 = sdy.reduce_scatter max [{\"a\"}, {}]%0 out_sharding=<@mesh, [{\"a\"}, {}]> : tensor<8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `CollectiveOpInterface`.\n    - Elements in `reduce_scatter_axes` must satisfy the constraints listed in\n      `AxisRefListAttr`.\n    - Applying `reduce_scatter_axes` to the operand sharding gets\n      `out_sharding` (including consistent unreduced axes and `reduction_op`\n      transitions).",
     "operands": [
       { "name": "tensor", "type": "AnyShaped" }
     ],
@@ -50536,7 +50723,7 @@
   {
     "name": "sdy.replicated_to_unreduced",
     "summary": "Move implicitly or explicitly replicated axes to unreduced axes.",
-    "description": "The `axes` should be implicitly or explicitly replicated in the operand.\n    This operation makes them unreduced in the result. We have the following\n    relationship:\n\n    all-reduce(replicated-to-unreduced(x, axes), axes) = x\n\n    Example:\n    ```mlir\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"b\"}, {}, {}\\], replicated={\"c\", \"d\"}, unreduced={\"e\"}>]>} : tensor<8x8x8xf32>\n    %2 = sdy.replicated_to_unreduced {\"a\", \"c\", \"f\"} %1 out_sharding=<@mesh, [{\"b\"}, {}, {}\\], replicated={\"d\"}, unreduced={\"a\", \"c\", \"e\", \"f\"}> : tensor<8x8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `Sdy_CollectiveOpInterface`.\n    - `axes` must satisfy the constraints listed in `AxisRefListAttr`.\n    - `axes` must be sorted w.r.t. the mesh.\n    - `axes` are not empty.\n    - The input and output sharding must have the same dimension shardings.\n    - `axes` must be implicitly or explicitly replicated in the operand sharding.\n    - inUnreducedAxes + axes = outUnreducedAxes.",
+    "description": "The `axes` should be implicitly or explicitly replicated in the operand.\n    This operation makes them unreduced in the result. We have the following\n    relationship:\n\n    all-reduce(replicated-to-unreduced(x, axes), axes) = x\n\n    Example:\n    ```mlir\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"b\"}, {}, {}], replicated={\"c\", \"d\"}, unreduced={\"e\"}>]>} : tensor<8x8x8xf32>\n    %2 = sdy.replicated_to_unreduced {\"a\", \"c\", \"f\"} %1 out_sharding=<@mesh, [{\"b\"}, {}, {}], replicated={\"d\"}, unreduced={\"a\", \"c\", \"e\", \"f\"}> : tensor<8x8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `CollectiveOpInterface`.\n    - `axes` must satisfy the constraints listed in `AxisRefListAttr`.\n    - `axes` must be sorted w.r.t. the mesh.\n    - `axes` are not empty.\n    - The input and output sharding must have the same dimension shardings.\n    - `axes` must be implicitly or explicitly replicated in the operand sharding.\n    - inUnreducedAxes + axes = outUnreducedAxes.",
     "operands": [
       { "name": "tensor", "type": "AnyShaped" }
     ],
@@ -50574,7 +50761,8 @@
   },
   {
     "name": "sdy.return",
-    "summary": "The `sdy.return` operation terminates the regions attached to\n    `sdy` region-based ops and any other Shardy region-based ops. It is\n    variadic: it takes as arguments a list of values whose types can be any (but\n    of the same kind, e.g. `AnyTensor`) and therefore can be reused at various\n    levels of the Shardy IR stack.",
+    "summary": "Terminates regions attached to Shardy region-based ops.",
+    "description": "The `sdy.return` operation terminates the regions attached to `sdy`\n    region-based ops and any other Shardy region-based ops. It is variadic and\n    takes a list of values of any type, so it can be reused at various levels\n    of the Shardy IR stack.",
     "operands": [
       { "name": "results", "type": "Variadic<AnyType>" }
     ],
@@ -50583,7 +50771,7 @@
   {
     "name": "sdy.sharded_to_unreduced",
     "summary": "Move some sharded axes of the operand to unreduced axes of the result.",
-    "description": "The `axes` should be used to shard the operand. This operation makes them\n    unreduced in the result. We have the following relationship:\n\n    all-gather(x, axes) = all-reduce(sharded-to-unreduced(x, axes), axes), where\n    all-gather, sharded-to-unreduced, all-reduce are applied on the same axes.\n\n    Example:\n    ```mlir\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"a\", \"b\", \"c\"}, {}, {\"d\"}\\], unreduced={\"e\"}>]>} : tensor<8x8x8xf32>\n    %2 = sdy.sharded_to_unreduced [{\"b\", \"c\"}, {}, {\"d\"}\\] %1 out_sharding=<@mesh, [{\"a\"}, {}, {}\\], unreduced={\"b\", \"c\", \"d\", \"e\"}> : tensor<8x8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `Sdy_CollectiveOpInterface`.\n    - Elements in `axes` must satisfy the constraints listed in `AxisRefListAttr`.\n    - Applying `axes` to the operand sharding gets `out_sharding`.",
+    "description": "The `axes` should be used to shard the operand. This operation makes them\n    unreduced in the result. We have the following relationship:\n\n    all-gather(x, axes) = all-reduce(sharded-to-unreduced(x, axes), axes), where\n    all-gather, sharded-to-unreduced, all-reduce are applied on the same axes.\n\n    Example:\n    ```mlir\n    %1 = stablehlo.tanh(%0) {sdy.sharding = #sdy.sharding_per_value<[<@mesh, [{\"a\", \"b\", \"c\"}, {}, {\"d\"}], unreduced={\"e\"}>]>} : tensor<8x8x8xf32>\n    %2 = sdy.sharded_to_unreduced [{\"b\", \"c\"}, {}, {\"d\"}]%1 out_sharding=<@mesh, [{\"a\"}, {}, {}], unreduced={\"b\", \"c\", \"d\", \"e\"}> : tensor<8x8x8xf32>\n    ```\n\n    **Constraints:**\n    - Must satisfy the constraints listed in `CollectiveOpInterface`.\n    - Elements in `axes` must satisfy the constraints listed in `AxisRefListAttr`.\n    - Applying `axes` to the operand sharding gets `out_sharding`.",
     "operands": [
       { "name": "tensor", "type": "AnyShaped" }
     ],
@@ -50603,7 +50791,7 @@
   {
     "name": "sdy.sharding_constraint",
     "summary": "Constrains a tensor to the specified sharding",
-    "description": "Attaches a sharding to an intermediate tensor (e.g. the result of a matmul)\n    to indicate that this is how that tensor, or a subset of its uses, should be\n    sharded.\n\n    If the sharding has open dimensions and unconstraint axes, it means the\n    tensor can be further sharded along the open dimensions.\n\n    This op can either:\n    - Have no uses (dangling) - which means the attached sharding is how the\n      input tensor itself should be sharded.\n    - Have uses - which means the attached sharding is how the uses of the\n      sharding constraint op should be sharded, while other uses of the input\n      tensor might have a different sharding (if the input tensor has no other\n      uses then the behavior is the same as the no uses case).",
+    "description": "Attaches a sharding to an intermediate tensor (e.g. the result of a matmul)\n    to indicate that this is how that tensor, or a subset of its uses, should be\n    sharded.\n\n    If the sharding has open dimensions and unconstrained axes, it means the\n    tensor can be further sharded along the open dimensions.\n\n    This op can either:\n    - Have no uses (dangling) - which means the attached sharding is how the\n      input tensor itself should be sharded.\n    - Have uses - which means the attached sharding is how the uses of the\n      sharding constraint op should be sharded, while other uses of the input\n      tensor might have a different sharding (if the input tensor has no other\n      uses then the behavior is the same as the no uses case).",
     "operands": [
       { "name": "input", "type": "AnyType" }
     ],
@@ -50622,7 +50810,7 @@
   {
     "name": "sdy.sharding_group",
     "summary": "Constrains tensors in the group to have the same sharding.",
-    "description": "This op provides an interface to assign tensors to sharding groups (\n    groups of tensors that will be enforced to have identical shardings).\n    During propagation, as soon as one group element is sharded, all other\n    members will be sharded in exactly the same way. This operation takes the\n    argument group ID and returns no result, but instead modifies the internal\n    sharding group representation to add the input tensor to the group with the\n    given ID.",
+    "description": "This op provides an interface to assign tensors to sharding groups (groups\n    of tensors that will be enforced to have identical shardings). During\n    propagation, as soon as one group element is sharded, all other members will\n    be sharded in exactly the same way. This operation takes the argument group\n    ID and returns no result, but instead modifies the internal sharding group\n    representation to add the input tensor to the group with the given ID.",
     "operands": [
       { "name": "input", "type": "AnyRankedTensor" }
     ],
@@ -53930,6 +54118,41 @@
     "hasCustomAssemblyFormat": true
   },
   {
+    "name": "spirv.CL.fract",
+    "summary": "Compute the fractional part of x.",
+    "description": "Result is fmin(x - floor(x), 0x1.fffffep-1f) and floor(x) is written to\n    the memory that ptr points to.\n\n    The operand x must be a scalar or vector whose component type is\n    floating-point.\n\n    The ptr operand must be a pointer to a value of the same type as x, in\n    the CrossWorkgroup, Workgroup, Function, or Generic storage class.\n\n    Result Type must be the same type as the type of x. Results are computed\n    per component.\n\n    #### Example:\n\n    ```mlir\n    %fract = spirv.CL.fract %x, %ptr : f32, !spirv.ptr<f32, Function> -> f32\n    %fract = spirv.CL.fract %x, %ptr : vector<3xf32>,\n               !spirv.ptr<vector<3xf32>, Function> -> vector<3xf32>\n    ```",
+    "operands": [
+      { "name": "x", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" },
+      { "name": "ptr", "type": "SPIRV_AnyPtr" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['x', 'result']>" },
+      { "type": "TypesMatchWith<'ptr', 'x', '[object Object],[object Object]'>" }
+    ],
+    "assemblyFormat": "attr-dict $x `,` $ptr `:` type($x) `,` type($ptr) `->` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.frexp",
+    "summary": "Extract the mantissa and exponent from x.",
+    "description": "The mantissa is the return value and the exponent is written to the\n    memory that exp points to.\n\n    The operand x must be a scalar or vector whose component type is\n    floating-point.\n\n    The exp operand must be a pointer to a 32-bit integer scalar or vector\n    with the same number of components as x, in the CrossWorkgroup,\n    Workgroup, Function, or Generic storage class.\n\n    Result Type must be the same type as the type of x. Results are computed\n    per component.\n\n    #### Example:\n\n    ```mlir\n    %mant = spirv.CL.frexp %x, %exp : f32, !spirv.ptr<i32, Function> -> f32\n    %mant = spirv.CL.frexp %x, %exp : vector<3xf32>,\n              !spirv.ptr<vector<3xi32>, Function> -> vector<3xf32>\n    ```",
+    "operands": [
+      { "name": "x", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" },
+      { "name": "exp", "type": "SPIRV_AnyPtr" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['x', 'result']>" }
+    ],
+    "assemblyFormat": "attr-dict $x `,` $exp `:` type($x) `,` type($exp) `->` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
     "name": "spirv.CL.hypot",
     "summary": "Compute the square root of x^2 + y^2.",
     "description": "Result Type, x and y must be floating-point or vector(2,3,4,8,16) of\n    floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.hypot %0, %1 : f32\n    %3 = spirv.CL.hypot %0, %1 : vector<3xf16>\n    ```",
@@ -54580,7 +54803,7 @@
     "summary": "Convert value numerically from floating point to signed integer, with\n    round toward 0.0.",
     "description": "Result Type must be a scalar or vector of integer type.\n\n    Float Value must be a scalar or vector of floating-point type.  It must\n    have the same number of components as Result Type.\n\n    Results are computed per component.\n\n    #### Example:\n\n    ```mlir\n    %1 = spirv.ConvertFToS %0 : f32 to i32\n    %3 = spirv.ConvertFToS %2 : vector<3xf32> to vector<3xi32>\n    ```",
     "operands": [
-      { "name": "operand", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_AnyFloat>" }
+      { "name": "operand", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_FloatEncoded>" }
     ],
     "results": [
       { "name": "result", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_Integer>" }
@@ -54593,7 +54816,7 @@
     "summary": "Convert value numerically from floating point to unsigned integer, with\n    round toward 0.0.",
     "description": "Result Type must be a scalar or vector of integer type, whose Signedness\n    operand is 0.\n\n    Float Value must be a scalar or vector of floating-point type.  It must\n    have the same number of components as Result Type.\n\n    Results are computed per component.\n\n    #### Example:\n\n    ```mlir\n    %1 = spirv.ConvertFToU %0 : f32 to i32\n    %3 = spirv.ConvertFToU %2 : vector<3xf32> to vector<3xi32>\n    ```",
     "operands": [
-      { "name": "operand", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_AnyFloat>" }
+      { "name": "operand", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_FloatEncoded>" }
     ],
     "results": [
       { "name": "result", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_Integer>" }
@@ -54622,7 +54845,7 @@
       { "name": "operand", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_Integer>" }
     ],
     "results": [
-      { "name": "result", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_AnyFloat>" }
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_FloatEncoded>" }
     ],
     "assemblyFormat": "$operand attr-dict `:` type($operand) `to` type($result)",
     "hasCustomAssemblyFormat": true
@@ -54635,7 +54858,7 @@
       { "name": "operand", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_Integer>" }
     ],
     "results": [
-      { "name": "result", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_AnyFloat>" }
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_FloatEncoded>" }
     ],
     "assemblyFormat": "$operand attr-dict `:` type($operand) `to` type($result)",
     "hasCustomAssemblyFormat": true
@@ -54865,10 +55088,10 @@
     "summary": "Convert value numerically from one floating-point width to another\n    width.",
     "description": "Result Type must be a scalar or vector of floating-point type.\n\n    Float Value must be a scalar or vector of floating-point type.  It must\n    have the same number of components as Result Type.  The component type\n    must not equal the component type in Result Type.\n\n    Results are computed per component.\n\n    #### Example:\n\n    ```mlir\n    %1 = spirv.FConvert %0 : f32 to f64\n    %3 = spirv.FConvert %2 : vector<3xf32> to vector<3xf64>\n    ```",
     "operands": [
-      { "name": "operand", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_AnyFloat>" }
+      { "name": "operand", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_FloatEncoded>" }
     ],
     "results": [
-      { "name": "result", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_AnyFloat>" }
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOrCoopMatrixOf<SPIRV_FloatEncoded>" }
     ],
     "assemblyFormat": "$operand attr-dict `:` type($operand) `to` type($result)",
     "hasCustomAssemblyFormat": true
@@ -56474,6 +56697,23 @@
       { "name": "group_operation", "type": "SPIRV_GroupOperationAttr{Reduce|InclusiveScan|ExclusiveScan|ClusteredReduce|PartitionedReduceNV|PartitionedInclusiveScanNV|PartitionedExclusiveScanNV}" }
     ],
     "assemblyFormat": "$execution_scope $group_operation $value attr-dict `:` type($value) `->` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.GroupNonUniformBallotBitExtract",
+    "summary": "Evaluates a value for all tangled invocations within the Execution scope,\n    resulting in true if the bit in Value that corresponds to Index is set to\n    one, otherwise the result is false.",
+    "description": "Result Type must be a Boolean type.\n\n    Execution is the scope defining the scope restricted tangle affected by this\n    command. It must be Subgroup.\n\n    Value must be a vector of four components of integer type scalar, whose\n    Width operand is 32 and whose Signedness operand is 0.\n\n    Value is a set of bitfields where the first invocation is represented in the\n    lowest bit of the first vector component and the last (up to the size of the\n    scope) is the higher bit number of the last bitmask needed to represent all\n    bits of the invocations in the scope restricted tangle.\n\n    Index must be a scalar of integer type, whose Signedness operand is 0.\n\n    The resulting value is poison if Index is greater than or equal to the size\n    of the scope.\n\n    An invocation will not execute a dynamic instance of this instruction (X')\n    until all invocations in its scope restricted tangle have executed all\n    dynamic instances that are program-ordered before X'.\n\n    <!-- End of AutoGen section -->\n\n    #### Example\n\n    ```mlir\n    %bit = spirv.GroupNonUniformBallotBitExtract <Subgroup> %value, %index : vector<4xi32>, i32 -> i1\n    ```",
+    "operands": [
+      { "name": "value", "type": "SPIRV_Int32Vec4" },
+      { "name": "index", "type": "SPIRV_SignlessOrUnsignedInt" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_Bool" }
+    ],
+    "attributes": [
+      { "name": "execution_scope", "type": "SPIRV_ScopeAttr{CrossDevice|Device|Workgroup|Subgroup|Invocation|QueueFamily|ShaderCallKHR}" }
+    ],
+    "assemblyFormat": "$execution_scope $value `,` $index attr-dict `:`\n    type($value) `,` type($index) `->` type($result)",
     "hasCustomAssemblyFormat": true
   },
   {
@@ -58131,6 +58371,23 @@
       { "name": "result", "type": "SPIRV_AnyPtr" }
     ],
     "assemblyFormat": "$pointer attr-dict `:` type($pointer) `to` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.PtrDiff",
+    "summary": "Element-number subtraction: The number of elements to add to Operand 2\n    to get to Operand 1.",
+    "description": "Result Type must be an integer type scalar. It is computed as a signed\n    value, as negative differences are allowed, independently of the signed\n    bit in the type. The result equals the low-order N bits of the correct\n    result R, where R is computed with enough precision to avoid overflow\n    and underflow and Result Type has a bitwidth of N bits.\n\n    The units of Result Type are a count of elements. I.e., the same value\n    you would use as the Element operand to OpPtrAccessChain.\n\n    The types of Operand 1 and Operand 2 must be OpTypePointer of exactly\n    the same type, and point to a type that can be aggregated into an array.\n    For an array of length L, Operand 1 and Operand 2 can point to any\n    element in the range [0, L], where element L is outside the array but\n    has a representative address computed with the same stride as elements\n    in the array. Additionally, Operand 1 must be a valid Base operand of\n    OpPtrAccessChain. Behavior is undefined if Operand 1 and Operand 2 are\n    not pointers to element numbers in [0, L] in the same array.\n\n    <!-- End of AutoGen section -->\n\n    #### Example:\n\n    ```mlir\n    %0 = spirv.PtrDiff %arg0, %arg1 : !spirv.ptr<f32, CrossWorkgroup> -> i64\n    ```",
+    "operands": [
+      { "name": "operand1", "type": "SPIRV_AnyPtr" },
+      { "name": "operand2", "type": "SPIRV_AnyPtr" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_Integer" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['operand1', 'operand2']>" }
+    ],
+    "assemblyFormat": "$operand1 `,` $operand2 `:` type($operand1) `->` type($result) attr-dict",
     "hasCustomAssemblyFormat": true
   },
   {
@@ -66024,9 +66281,9 @@
   },
   {
     "name": "test.dealloc_buffer",
-    "summary": "Frees a buffer of `test.alloc_buffer`",
+    "summary": "Frees a buffer of a test allocation operation",
     "operands": [
-      { "name": "memref", "type": "AnyMemRef" }
+      { "name": "memref", "type": "Bufferization_BufferLikeTypeInterface" }
     ],
     "assemblyFormat": "$memref attr-dict `:` type($memref)"
   },
@@ -67882,6 +68139,10 @@
   },
   {
     "name": "test.nvvm_requires_sm_103f",
+    "assemblyFormat": "attr-dict"
+  },
+  {
+    "name": "test.nvvm_requires_sm_110f",
     "assemblyFormat": "attr-dict"
   },
   {
@@ -81906,7 +82167,9 @@
       { "name": "file_path", "type": "StrAttr" },
       { "name": "write_vector_predictions", "type": "DefaultValuedOptionalAttr<BoolAttr, false>" },
       { "name": "sample_rate", "type": "DefaultValuedOptionalAttr<F32Attr, 1.0f>" },
-      { "name": "date", "type": "DefaultValuedOptionalAttr<StrAttr, \"\">" }
+      { "name": "date", "type": "DefaultValuedOptionalAttr<StrAttr, \"\">" },
+      { "name": "num_writers", "type": "DefaultValuedOptionalAttr<I64Attr, 1>" },
+      { "name": "compression_spec", "type": "DefaultValuedOptionalAttr<StrAttr, \"\">" }
     ]
   },
   {
@@ -84465,10 +84728,10 @@
     "summary": "Concatenation operator",
     "description": "Concatenates tensors along one dimension",
     "operands": [
-      { "name": "values", "type": "TFL_VariadicTensorOf<[F32, F16, F8E4M3FN, F8E5M2, I64, I32, I16, QI4, I8, QI8, QUI8, UI8, UI32, I1]>" }
+      { "name": "values", "type": "TFL_VariadicTensorOf<[F32, F16, F8E4M3FN, F8E5M2, I64, I32, I16, QI16, QI4, I8, QI8, QUI8, UI8, UI32, I1]>" }
     ],
     "results": [
-      { "name": "output", "type": "TFL_TensorOf<[F32, F16, F8E4M3FN, F8E5M2, I64, I32, I16, QI4, I8, QI8, QUI8, UI8, UI32, I1]>" }
+      { "name": "output", "type": "TFL_TensorOf<[F32, F16, F8E4M3FN, F8E5M2, I64, I32, I16, QI16, QI4, I8, QI8, QUI8, UI8, UI32, I1]>" }
     ],
     "attributes": [
       { "name": "axis", "type": "I32Attr" },
@@ -107987,6 +108250,22 @@
     "assemblyFormat": "operands attr-dict `:` functional-type(operands, results)"
   },
   {
+    "name": "tosa.compose_block_scaled",
+    "summary": "Compose a block scaled tensor from data and scale tensors",
+    "description": "Compose a block scaled tensor from a data tensor and a scale tensor.",
+    "operands": [
+      { "name": "data", "type": "Tosa_Tensor" },
+      { "name": "scale", "type": "Tosa_Tensor" }
+    ],
+    "results": [
+      { "name": "output", "type": "Tosa_Tensor" }
+    ],
+    "attributes": [
+      { "name": "block_shape", "type": "Tosa_BlockShapeAttr{BLOCK_SHAPE_32}" }
+    ],
+    "assemblyFormat": "operands `block_shape` `` $block_shape attr-dict `:` functional-type(operands, results)"
+  },
+  {
     "name": "tosa.concat",
     "category": "Tensor",
     "summary": "Concatenates tensors along one dimension.",
@@ -108156,6 +108435,19 @@
       { "name": "implementation_attrs", "type": "StrAttr" }
     ],
     "assemblyFormat": "operands `operator_name` `(` $operator_name `)` `domain_name` `(` $domain_name `)` `implementation_attrs` `(` $implementation_attrs `)` attr-dict `:` functional-type(operands, results)"
+  },
+  {
+    "name": "tosa.decompose_block_scaled",
+    "summary": "Decompose a block scaled tensor into data and scale tensors",
+    "description": "Decompose a block scaled input tensor into a data tensor and a scale\n        tensor.",
+    "operands": [
+      { "name": "input", "type": "Tosa_Tensor" }
+    ],
+    "results": [
+      { "name": "output_data", "type": "Tosa_Tensor" },
+      { "name": "output_scale", "type": "Tosa_Tensor" }
+    ],
+    "assemblyFormat": "operands attr-dict `:` functional-type(operands, results)"
   },
   {
     "name": "tosa.depthwise_conv2d",
@@ -114064,6 +114356,11 @@
     "assemblyFormat": "attr-dict"
   },
   {
+    "name": "transform.apply_patterns.vector.remove_masks_from_compute_ops",
+    "description": "Apply patterns to remove masks from compute/arithmetic Ops, e.g.\n    `vector.contract`.\n    This operation is intended to be used when targeting ISA (or extensions)\n    for which arithmetic operations (e.g. FMLA) are mask-free. In those cases\n    one would normally rely on memory operations (e.g. read/write) to be\n    masked. Callers must ensure that executing previously masked-off lanes\n    preserves observable results.",
+    "assemblyFormat": "attr-dict"
+  },
+  {
     "name": "transform.apply_patterns.vector.reorder_and_expand_multi_reduction_dims",
     "description": "Indicates that vector multi_reduction-like operations should be\n    transformed such that all reduction dimensions become innermost or\n    outermost, and 1-D reductions are lifted to 2-D.\n\n    This populates the patterns from\n    `populateVectorMultiReductionReorderAndExpandPatterns`, i.e.:\n    * `InnerOuterDimReductionConversion`\n    * `OneDimMultiReductionToTwoDim`",
     "attributes": [
@@ -119735,6 +120032,23 @@
     "assemblyFormat": "($values^)? attr-dict (`:` type($values)^)?"
   },
   {
+    "name": "tti.dot_i16",
+    "summary": "wrapping signed i16 dot with an i32 accumulator",
+    "description": "Multiplies signed i16 elements and accumulates modulo 2^32. Operands use\n    the K-width of an i8 MMAv2 dot so both bytes stay in the same thread.\n    The lowering reconstructs one accumulator fragment at a time.",
+    "operands": [
+      { "name": "a", "type": "RankedTensorOf<[I16]>" },
+      { "name": "b", "type": "RankedTensorOf<[I16]>" },
+      { "name": "c", "type": "RankedTensorOf<[I32]>" }
+    ],
+    "results": [
+      { "name": "d", "type": "RankedTensorOf<[I32]>" }
+    ],
+    "traits": [
+      { "type": "TypesMatchWith<'d', 'c', '$_self'>" }
+    ],
+    "assemblyFormat": "$a `,` $b `,` $c attr-dict `:` type($a) `*` type($b) `->` type($d)"
+  },
+  {
     "name": "tti.dot_i8",
     "summary": "non-saturating NVIDIA MMAv2 i8 dot",
     "description": "Performs a wrapping i8 matrix multiplication into an i32 accumulator using\n    NVIDIA MMAv2. The A and B operands have independent signedness.",
@@ -120179,6 +120493,19 @@
       { "name": "axis", "type": "I32Attr" }
     ],
     "assemblyFormat": "$src `[` $indices `]` `offsets` `=` `[` $offsets `]`\n    attr-dict `:` qualified(type($src)) `,` type($indices) `->` type($result)"
+  },
+  {
+    "name": "tti.experimental_local_load_tile",
+    "summary": "Load an aligned tile from shared memory",
+    "description": "Load the tile at the given tile indices. In dimension d, result coordinate\n    i reads source coordinate tiles[d] * resultShape[d] + i. The caller must\n    supply in-bounds tile indices. Private to MMA instrumentation.",
+    "operands": [
+      { "name": "src", "type": "TTG_MemDescType" },
+      { "name": "tiles", "type": "Variadic<I32>" }
+    ],
+    "results": [
+      { "name": "result", "type": "TT_Tensor" }
+    ],
+    "assemblyFormat": "$src `[` $tiles `]` attr-dict `:` qualified(type($src)) `->` type($result)"
   },
   {
     "name": "tti.experimental_lock_acquire",
@@ -139932,8 +140259,8 @@
     "summary": "tile outer-product multiplication operation (floating-point)",
     "description": "Computes the outer-product of two floating-point vectors and\n    accumulates the result into an F32 AMX tile accumulator. Supports\n    \"f32 <- bf16 x bf16\" with 32-element vectors and\n    \"f32 <- f8E5M2/f8E4M3FN x f8E5M2/f8E4M3FN\" with 64-element vectors and\n    block scales from BSR.\n\n    The accumulator must have the fixed ACE tile shape of 16 rows x 64 bytes,\n    i.e. `!x86.amx.tile<16x16xf32>`.\n\n    Each input holds 16 groups of K consecutive elements (K = 2 for BF16,\n    K = 4 for FP8), i.e. a K-packed (VNNI-style) 16xK slice: group `i` of\n    `lhs` feeds accumulator row `i` and group `j` of `rhs` feeds\n    accumulator column `j`:\n\n    ```\n    acc[i][j] += sum(k < K) lhs[i * K + k] * rhs[j * K + k]\n    ```\n\n    The operation is eventually lowered into one of the \"top2bf16ps\",\n    \"top4mxbf8ps\", \"top4mxhf8ps\", \"top4mxbhf8ps\", or \"top4mxhbf8ps\"\n    instructions, selected from the `lhs`/`rhs` element types.\n\n    Example:\n\n    ```mlir\n      %0 = x86.ace.tile_mulf %lhs, %rhs, %acc\n        : vector<32xbf16>, vector<32xbf16>, !x86.amx.tile<16x16xf32>\n      %1 = x86.ace.tile_mulf %a, %b, %acc scale_sel(1, 2)\n        : vector<64xf8E5M2>, vector<64xf8E4M3FN>, !x86.amx.tile<16x16xf32>\n    ```",
     "operands": [
-      { "name": "lhs", "type": "VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>" },
-      { "name": "rhs", "type": "VectorOfLengthAndType<[32, 64], [BF16, F8E5M2, F8E4M3FN]>" },
+      { "name": "lhs", "type": "FixedVectorOfRankAndLengthAndType<[1], [32, 64], [BF16, F8E5M2, F8E4M3FN]>" },
+      { "name": "rhs", "type": "FixedVectorOfRankAndLengthAndType<[1], [32, 64], [BF16, F8E5M2, F8E4M3FN]>" },
       { "name": "acc", "type": "AMXTileF32" }
     ],
     "results": [
@@ -139953,8 +140280,8 @@
     "summary": "tile outer-product multiplication operation (integer)",
     "description": "Computes the outer-product of two INT8 vectors and accumulates the\n    result into an AMX tile accumulator.\n\n    The operation accepts two 64-element INT8 vectors (`lhs` and `rhs`) and\n    an AMX tile accumulator (`acc`). It produces an updated tile containing\n    the accumulated outer-product result. The accumulator must have the fixed\n    ACE tile shape of 16 rows x 64 bytes (`16x16xi32` or `16x16xf32`).\n\n    The operand layout matches `x86.ace.tile_mulf` with K = 4: each input\n    holds 16 groups of 4 consecutive bytes, and\n    `acc[i][j] += sum(k < 4) lhs[i * 4 + k] * rhs[j * 4 + k]`.\n   \n    Without `scale_sel`, the accumulator is I32 and inputs are sign-extended\n    unless marked `zext`. The operation is eventually lowered into one of the\n    \"top4bssd\", \"top4bsud\", \"top4busd\", or \"top4buud\" instructions.\n\n    With `scale_sel(lhsGroup, rhsGroup)`, both inputs are signed MX INT8\n    values scaled by the selected BSR scale groups (see `x86.ace.tile_mulf`\n    for their encoding), and the accumulator is F32. `zext` is not allowed.\n    The operation is lowered into the \"top4mxbssps\" instruction.\n\n    Example:\n\n    ```mlir\n      %0 = x86.ace.tile_muli %lhs, %rhs, %acc\n        : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xi32>\n      %1 = x86.ace.tile_muli %lhs, %rhs, %facc scale_sel(1, 2)\n        : vector<64xi8>, vector<64xi8>, !x86.amx.tile<16x16xf32>\n    ```",
     "operands": [
-      { "name": "lhs", "type": "VectorOfLengthAndType<[64], [I8]>" },
-      { "name": "rhs", "type": "VectorOfLengthAndType<[64], [I8]>" },
+      { "name": "lhs", "type": "FixedVectorOfRankAndLengthAndType<[1], [64], [I8]>" },
+      { "name": "rhs", "type": "FixedVectorOfRankAndLengthAndType<[1], [64], [I8]>" },
       { "name": "acc", "type": "AnyTypeOf<[AMXTileI32, AMXTileF32]>" }
     ],
     "results": [
@@ -139998,7 +140325,7 @@
       { "name": "rowIndex", "type": "Index" }
     ],
     "results": [
-      { "name": "result", "type": "VectorOfRankAndType<[1], [F32, F16, BF16, I32, I8, F8E4M3FN, F8E5M2]>" }
+      { "name": "result", "type": "FixedVectorOfRankAndType<[1], [F32, F16, BF16, I32, I8, F8E4M3FN, F8E5M2]>" }
     ],
     "assemblyFormat": "$tile `[` $rowIndex `]` attr-dict `:`\n    qualified(type($tile)) `->` type($result)"
   },
@@ -140072,7 +140399,7 @@
       { "name": "a", "type": "MemRefOf<[BF16, F16]>" }
     ],
     "results": [
-      { "name": "dst", "type": "VectorOfLengthAndType<[4, 8], [F32]>" }
+      { "name": "dst", "type": "FixedVectorOfRankAndLengthAndType<[1], [4, 8], [F32]>" }
     ],
     "assemblyFormat": "$a  attr-dict`:` type($a)`->` type($dst)"
   },
@@ -140084,7 +140411,7 @@
       { "name": "a", "type": "MemRefOf<[BF16, F16]>" }
     ],
     "results": [
-      { "name": "dst", "type": "VectorOfLengthAndType<[4, 8], [F32]>" }
+      { "name": "dst", "type": "FixedVectorOfRankAndLengthAndType<[1], [4, 8], [F32]>" }
     ],
     "assemblyFormat": "$a  attr-dict`:` type($a)`->` type($dst)"
   },
@@ -140096,7 +140423,7 @@
       { "name": "a", "type": "MemRefOf<[BF16, F16]>" }
     ],
     "results": [
-      { "name": "dst", "type": "VectorOfLengthAndType<[4, 8], [F32]>" }
+      { "name": "dst", "type": "FixedVectorOfRankAndLengthAndType<[1], [4, 8], [F32]>" }
     ],
     "assemblyFormat": "$a  attr-dict`:` type($a)`->` type($dst)"
   },
@@ -140105,12 +140432,12 @@
     "summary": "Dot Int8 op",
     "description": "The `dot` op is an AVX2-Int8 specific op that can lower to the proper\n    LLVMAVX2-INT8 operation `llvm.vpdpbssd` depending on the width of MLIR\n    vectors it is applied to.\n\n    #### From the Intel Intrinsics Guide:\n\n    Multiply groups of 4 adjacent pairs of signed 8-bit integers in `a` with \n    corresponding signed 8-bit integers in `b`, producing 4 intermediate signed 16-bit \n    results. Sum these 4 results with the corresponding 32-bit integer in `w`, and \n    store the packed 32-bit results in `dst`.\n\n    Example:\n    ```mlir\n    %dst = x86.avx.dot.i8 %w, %a, %b : vector<32xi8> -> vector<8xi32>\n    ```",
     "operands": [
-      { "name": "w", "type": "VectorOfLengthAndType<[4, 8], [I32]>" },
-      { "name": "a", "type": "VectorOfLengthAndType<[16, 32], [I8]>" },
-      { "name": "b", "type": "VectorOfLengthAndType<[16, 32], [I8]>" }
+      { "name": "w", "type": "FixedVectorOfRankAndLengthAndType<[1], [4, 8], [I32]>" },
+      { "name": "a", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 32], [I8]>" },
+      { "name": "b", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 32], [I8]>" }
     ],
     "results": [
-      { "name": "dst", "type": "VectorOfLengthAndType<[4, 8], [I32]>" }
+      { "name": "dst", "type": "FixedVectorOfRankAndLengthAndType<[1], [4, 8], [I32]>" }
     ],
     "traits": [
       { "type": "AllTypesMatch<['a', 'b']>" },
@@ -140124,11 +140451,11 @@
     "summary": "Dot",
     "description": "Computes the 4-way dot products of the lower and higher parts of the source\n    vectors and broadcasts the two results to the lower and higher elements of\n    the destination vector, respectively. Adding one element of the lower part\n    to one element of the higher part in the destination vector yields the full\n    dot product of the two source vectors.\n\n    Example:\n\n    ```mlir\n    %0 = x86.avx.intr.dot %a, %b : vector<8xf32>\n    %1 = vector.extract %0[%i0] : f32 from vector<8xf32>\n    %2 = vector.extract %0[%i4] : f32 from vector<8xf32>\n    %d = arith.addf %1, %2 : f32\n    ```",
     "operands": [
-      { "name": "a", "type": "VectorOfLengthAndType<[8], [F32]>" },
-      { "name": "b", "type": "VectorOfLengthAndType<[8], [F32]>" }
+      { "name": "a", "type": "FixedVectorOfRankAndLengthAndType<[1], [8], [F32]>" },
+      { "name": "b", "type": "FixedVectorOfRankAndLengthAndType<[1], [8], [F32]>" }
     ],
     "results": [
-      { "name": "res", "type": "VectorOfLengthAndType<[8], [F32]>" }
+      { "name": "res", "type": "FixedVectorOfRankAndLengthAndType<[1], [8], [F32]>" }
     ],
     "traits": [
       { "type": "SameOperandsAndResultType" }
@@ -140139,10 +140466,10 @@
     "name": "x86.avx.rsqrt",
     "summary": "Rsqrt",
     "operands": [
-      { "name": "a", "type": "VectorOfLengthAndType<[8], [F32]>" }
+      { "name": "a", "type": "FixedVectorOfRankAndLengthAndType<[1], [8], [F32]>" }
     ],
     "results": [
-      { "name": "b", "type": "VectorOfLengthAndType<[8], [F32]>" }
+      { "name": "b", "type": "FixedVectorOfRankAndLengthAndType<[1], [8], [F32]>" }
     ],
     "traits": [
       { "type": "SameOperandsAndResultType" }
@@ -140154,12 +140481,12 @@
     "summary": "AVX10 Dot Int8 op",
     "description": "The `dot` op is an AVX10-Int8 specific op that can lower to the proper\n    LLVMAVX10-INT8 operation `llvm.vpdpbssd.512`.\n\n    Multiply groups of 4 adjacent pairs of signed 8-bit integers in `a` with\n    corresponding signed 8-bit integers in `b`, producing 4 intermediate signed 16-bit\n    results. Sum these 4 results with the corresponding 32-bit integer in `w`, and\n    store the packed 32-bit results in `dst`.\n\n    Example:\n    ```mlir\n    %dst = x86.avx10.dot.i8 %w, %a, %b : vector<64xi8> -> vector<16xi32>\n    ```",
     "operands": [
-      { "name": "w", "type": "VectorOfLengthAndType<[16], [I32]>" },
-      { "name": "a", "type": "VectorOfLengthAndType<[64], [I8]>" },
-      { "name": "b", "type": "VectorOfLengthAndType<[64], [I8]>" }
+      { "name": "w", "type": "FixedVectorOfRankAndLengthAndType<[1], [16], [I32]>" },
+      { "name": "a", "type": "FixedVectorOfRankAndLengthAndType<[1], [64], [I8]>" },
+      { "name": "b", "type": "FixedVectorOfRankAndLengthAndType<[1], [64], [I8]>" }
     ],
     "results": [
-      { "name": "dst", "type": "VectorOfLengthAndType<[16], [I32]>" }
+      { "name": "dst", "type": "FixedVectorOfRankAndLengthAndType<[1], [16], [I32]>" }
     ],
     "traits": [
       { "type": "AllTypesMatch<['a', 'b']>" },
@@ -140173,10 +140500,10 @@
     "summary": "Convert packed F32 to packed BF16 Data.",
     "description": "The `convert_f32_to_bf16` op is an AVX512-BF16 specific op that can lower\n    to the proper LLVMAVX512BF16 operation `llvm.cvtneps2bf16` depending on\n    the width of MLIR vectors it is applied to.\n\n    #### From the Intel Intrinsics Guide:\n\n    Convert packed single-precision (32-bit) floating-point elements in `a` to\n    packed BF16 (16-bit) floating-point elements, and store the results in `dst`.\n\n    Example:\n    ```mlir\n    %dst = x86.avx512.cvt.packed.f32_to_bf16 %a : vector<8xf32> -> vector<8xbf16>\n    ```",
     "operands": [
-      { "name": "a", "type": "VectorOfLengthAndType<[8, 16], [F32]>" }
+      { "name": "a", "type": "FixedVectorOfRankAndLengthAndType<[1], [8, 16], [F32]>" }
     ],
     "results": [
-      { "name": "dst", "type": "VectorOfLengthAndType<[8, 16], [BF16]>" }
+      { "name": "dst", "type": "FixedVectorOfRankAndLengthAndType<[1], [8, 16], [BF16]>" }
     ],
     "assemblyFormat": "$a attr-dict `:` type($a) `->` type($dst)"
   },
@@ -140185,12 +140512,12 @@
     "summary": "Dot BF16 op",
     "description": "The `dot` op is an AVX512-BF16 specific op that can lower to the proper\n    LLVMAVX512BF16 operation `llvm.dpbf16ps` depending on the width of MLIR\n    vectors it is applied to.\n\n    #### From the Intel Intrinsics Guide:\n\n    Compute dot-product of BF16 (16-bit) floating-point pairs in `a` and `b`,\n    accumulating the intermediate single-precision (32-bit) floating-point\n    elements with elements in `src`, and store the results in `dst`.\n\n    Example:\n    ```mlir\n    %dst = x86.avx512.dot %src, %a, %b : vector<32xbf16> -> vector<16xf32>\n    ```",
     "operands": [
-      { "name": "src", "type": "VectorOfLengthAndType<[4, 8, 16], [F32]>" },
-      { "name": "a", "type": "VectorOfLengthAndType<[8, 16, 32], [BF16]>" },
-      { "name": "b", "type": "VectorOfLengthAndType<[8, 16, 32], [BF16]>" }
+      { "name": "src", "type": "FixedVectorOfRankAndLengthAndType<[1], [4, 8, 16], [F32]>" },
+      { "name": "a", "type": "FixedVectorOfRankAndLengthAndType<[1], [8, 16, 32], [BF16]>" },
+      { "name": "b", "type": "FixedVectorOfRankAndLengthAndType<[1], [8, 16, 32], [BF16]>" }
     ],
     "results": [
-      { "name": "dst", "type": "VectorOfLengthAndType<[4, 8, 16], [F32]>" }
+      { "name": "dst", "type": "FixedVectorOfRankAndLengthAndType<[1], [4, 8, 16], [F32]>" }
     ],
     "traits": [
       { "type": "AllTypesMatch<['a', 'b']>" },
@@ -140204,12 +140531,12 @@
     "summary": "Masked compress op",
     "description": "The mask.compress op is an AVX512 specific op that can lower to the\n  `llvm.mask.compress` instruction. Instead of `src`, a constant vector\n  vector attribute `constant_src` may be specified. If neither `src` nor\n  `constant_src` is specified, the remaining elements in the result vector are\n  set to zero.\n\n  #### From the Intel Intrinsics Guide:\n\n  Contiguously store the active integer/floating-point elements in `a` (those\n  with their respective bit set in writemask `k`) to `dst`, and pass through the\n  remaining elements from `src`.",
     "operands": [
-      { "name": "k", "type": "VectorOfLengthAndType<[16, 8], [I1]>" },
-      { "name": "a", "type": "VectorOfLengthAndType<[16, 8], [F32, I32, F64, I64]>" },
-      { "name": "src", "type": "Optional<VectorOfLengthAndType<[ 16, 8 ], [ F32, I32, F64, I64 ]>>" }
+      { "name": "k", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [I1]>" },
+      { "name": "a", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, I32, F64, I64]>" },
+      { "name": "src", "type": "Optional<FixedVectorOfRankAndLengthAndType<[ 1 ], [ 16, 8 ], [ F32, I32, F64, I64 ]>>" }
     ],
     "results": [
-      { "name": "dst", "type": "VectorOfLengthAndType<[16, 8], [F32, I32, F64, I64]>" }
+      { "name": "dst", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, I32, F64, I64]>" }
     ],
     "attributes": [
       { "name": "constant_src", "type": "OptionalAttr<ElementsAttr>" }
@@ -140225,14 +140552,14 @@
     "summary": "Masked roundscale op",
     "description": "The mask.rndscale op is an AVX512 specific op that can lower to the proper\n    LLVMAVX512 operation: `llvm.mask.rndscale.ps.512` or\n    `llvm.mask.rndscale.pd.512` instruction depending on the type of vectors it\n    is applied to.\n\n    #### From the Intel Intrinsics Guide:\n\n    Round packed floating-point elements in `a` to the number of fraction bits\n    specified by `imm`, and store the results in `dst` using writemask `k`\n    (elements are copied from src when the corresponding mask bit is not set).",
     "operands": [
-      { "name": "src", "type": "VectorOfLengthAndType<[16, 8], [F32, F64]>" },
+      { "name": "src", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>" },
       { "name": "k", "type": "I32" },
-      { "name": "a", "type": "VectorOfLengthAndType<[16, 8], [F32, F64]>" },
+      { "name": "a", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>" },
       { "name": "imm", "type": "AnyTypeOf<[I16, I8]>" },
       { "name": "rounding", "type": "I32" }
     ],
     "results": [
-      { "name": "dst", "type": "VectorOfLengthAndType<[16, 8], [F32, F64]>" }
+      { "name": "dst", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>" }
     ],
     "traits": [
       { "type": "AllTypesMatch<['src', 'a', 'dst']>" },
@@ -140245,14 +140572,14 @@
     "summary": "ScaleF op",
     "description": "The `mask.scalef` op is an AVX512 specific op that can lower to the proper\n    LLVMAVX512 operation: `llvm.mask.scalef.ps.512` or\n    `llvm.mask.scalef.pd.512` depending on the type of MLIR vectors it is\n    applied to.\n\n    #### From the Intel Intrinsics Guide:\n\n    Scale the packed floating-point elements in `a` using values from `b`, and\n    store the results in `dst` using writemask `k` (elements are copied from src\n    when the corresponding mask bit is not set).",
     "operands": [
-      { "name": "src", "type": "VectorOfLengthAndType<[16, 8], [F32, F64]>" },
-      { "name": "a", "type": "VectorOfLengthAndType<[16, 8], [F32, F64]>" },
-      { "name": "b", "type": "VectorOfLengthAndType<[16, 8], [F32, F64]>" },
+      { "name": "src", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>" },
+      { "name": "a", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>" },
+      { "name": "b", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>" },
       { "name": "k", "type": "AnyTypeOf<[I16, I8]>" },
       { "name": "rounding", "type": "I32" }
     ],
     "results": [
-      { "name": "dst", "type": "VectorOfLengthAndType<[16, 8], [F32, F64]>" }
+      { "name": "dst", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [F32, F64]>" }
     ],
     "traits": [
       { "type": "AllTypesMatch<['src', 'a', 'b', 'dst']>" },
@@ -140265,12 +140592,12 @@
     "summary": "Vp2Intersect op",
     "description": "The `vp2intersect` op is an AVX512 specific op that can lower to the proper\n    LLVMAVX512 operation: `llvm.vp2intersect.d.512` or\n    `llvm.vp2intersect.q.512` depending on the type of MLIR vectors it is\n    applied to.\n\n    #### From the Intel Intrinsics Guide:\n\n    Compute intersection of packed integer vectors `a` and `b`, and store\n    indication of match in the corresponding bit of two mask registers\n    specified by `k1` and `k2`. A match in corresponding elements of `a` and\n    `b` is indicated by a set bit in the corresponding bit of the mask\n    registers.",
     "operands": [
-      { "name": "a", "type": "VectorOfLengthAndType<[16, 8], [I32, I64]>" },
-      { "name": "b", "type": "VectorOfLengthAndType<[16, 8], [I32, I64]>" }
+      { "name": "a", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [I32, I64]>" },
+      { "name": "b", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [I32, I64]>" }
     ],
     "results": [
-      { "name": "k1", "type": "VectorOfLengthAndType<[16, 8], [I1]>" },
-      { "name": "k2", "type": "VectorOfLengthAndType<[16, 8], [I1]>" }
+      { "name": "k1", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [I1]>" },
+      { "name": "k2", "type": "FixedVectorOfRankAndLengthAndType<[1], [16, 8], [I1]>" }
     ],
     "traits": [
       { "type": "AllTypesMatch<['a', 'b']>" },
@@ -142452,7 +142779,7 @@
   {
     "name": "xtile.entry_func",
     "summary": "My custom entry function operation",
-    "description": "This operation defines a custom entry function that is the starting\n    point for execution. It has a single-block region, takes a\n    variadic list of memrefs and exactly one tile id index arguments,\n    it has no return values.\n\n    Multi-GPU collective kernels can also take peer scratch buffers, a peer\n    signal buffer, and this device's rank right before `tile_id`:\n      `(io_buffers..., scratch_buffers..., signal_buffer, rank, tile_id)`\n    For example, on 2 GPUs with 1 input, 1 output, and 1 scratch table:\n      `(%in: memref<8xf32>, %out: memref<8xf32>, %scratch: memref<2xi64>, %signal: memref<2xi64>, %rank: index, %tile_id: index)`\n    Here `%scratch` and `%signal` are `memref<2xi64>` tables holding one\n    64-bit device address per GPU. `signal_buffer` and `rank` always come\n    together, and `scratch_buffers` are only allowed when both are present.",
+    "description": "This operation defines a custom entry function that is the starting\n    point for execution. It has a single-block region, takes a\n    variadic list of memrefs and exactly one tile id index arguments,\n    it has no return values.\n\n    Multi-GPU collective kernels can also take peer scratch buffers, a peer\n    signal buffer, and this device's rank right before `tile_id`:\n      `(io_buffers..., scratch_buffers..., signal_buffer, rank, tile_id)`\n    For example, on 2 GPUs with 1 input, 1 output, and 1 scratch table:\n      `(%in: memref<8xf32>, %out: memref<8xf32>, %scratch: memref<2xi64>, %signal: memref<2xi64>, %rank: index, %tile_id: index)`\n    Here `%signal` holds 2 GPU addresses (`memref<2xi64>`); `%scratch` holds\n    2 or `k * 2` entries (flat tables). `signal_buffer` and `rank` always come\n    together, and `scratch_buffers` are only allowed when both are present.",
     "attributes": [
       { "name": "sym_name", "type": "SymbolNameAttr" },
       { "name": "function_type", "type": "TypeAttrOf<FunctionType>" },
@@ -142506,7 +142833,7 @@
   {
     "name": "xtile.kernel_epoch",
     "summary": "Returns the launch epoch of this program (starts at 1).",
-    "description": "Reads this program's local epoch counter, advances it for the next launch,\n    and returns the first signal value for this launch (`counter + 1`).\n\n    The counter lives in a dedicated tail slot of this rank's signal buffer at\n    `signal_buffers[rank][num_blocks * world_size + pid]`, after the\n    `num_blocks * world_size` barrier slots, so peer GPU barriers never\n    overwrite it. Each launch sees larger values starting from 1.\n\n    Emitted once in the kernel prologue, so it must sit directly in the\n    entry function and use that function's signal buffer, rank, and pid.\n\n    It loads a pointer from `signal_buffers` and reads/updates the counter it\n    points to, so both read and write effects are put on the op rather than\n    on the operand.\n\n    Example (2 GPUs):\n\n    ```mlir\n    %epoch = xtile.kernel_epoch %signal, %rank, %pid : memref<2xi64>\n    ```",
+    "description": "Returns the launch number: 1 on the first launch, 2 on the second, and so on.\n\n    Example with read_barrier_slot and 2 barriers:\n      launch 1: the barriers write 1 * 2 + 0 = 2, then 1 * 2 + 1 = 3, into this\n                block's slot\n      launch 2: reads 3, so epoch = 3 / 2 + 1 = 2\n\n    - With read_barrier_slot: read back the last value the barriers wrote to\n      this block's own slot, divide by the number of barriers, and add 1.\n      - Only set it when no other GPU writes this GPU's slot. Consumer-symmetric\n        barriers break this (see triton_xla.block_barrier).\n    - Without it: each block keeps its own counter after the barrier slots, at\n      signal_buffers[rank][num_blocks * world_size + pid], and adds 1 to it.\n    - Emitted once, at the start of the entry function.\n    - Reads and writes memory, so the op itself (not its operands) carries the\n      memory effects.\n\n    Examples (2 GPUs):\n\n    ```mlir\n    %e = xtile.kernel_epoch %signal, %rank, %pid <read_barrier_slot> : memref<2xi64>  // read slot\n    %e = xtile.kernel_epoch %signal, %rank, %pid : memref<2xi64>                      // tail counter\n    ```",
     "operands": [
       { "name": "signal_buffers", "type": "MemRefRankOf<[I64], [1]>" },
       { "name": "rank", "type": "Index" },
@@ -142515,7 +142842,10 @@
     "results": [
       { "name": "epoch", "type": "Index" }
     ],
-    "assemblyFormat": "$signal_buffers `,` $rank `,` $pid attr-dict `:` type($signal_buffers)"
+    "attributes": [
+      { "name": "read_barrier_slot", "type": "UnitAttr" }
+    ],
+    "assemblyFormat": "$signal_buffers `,` $rank `,` $pid prop-dict attr-dict `:`\n    type($signal_buffers)"
   },
   {
     "name": "xtile.mask",
