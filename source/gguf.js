@@ -123,7 +123,7 @@ gguf.Graph = class {
         };
         const head = new Map();
         for (const layer of graph.layers) {
-            if ((graph.type === 'clef' || graph.type === 'clef-omni') && /^(decision\.|dec\.|token_types$|output$)/.test(layer.name || '')) {
+            if ((graph.type === 'clef' || graph.type === 'clef-omni' || graph.type === 'clef2') && /^(decision\.|dec\.|token_types$|output$)/.test(layer.name || '')) {
                 head.set(layer.name, layer);
                 continue;
             }
@@ -277,7 +277,7 @@ gguf.Graph = class {
                     addNode(use('engram'), perLayerInputValue ? [prevValue, perLayerInputValue] : [prevValue], out);
                     prevValue = out;
                 }
-                if (graph.type === 'qwen4exp' && has('hc_attn') && has('hc_ffn')) {
+                if ((graph.type === 'qwen4exp' || graph.type === 'clef2') && has('hc_attn') && has('hc_ffn')) {
                     let residual = prevValue || newValue();
                     if (has('ple')) {
                         const out = newValue();
@@ -618,7 +618,7 @@ gguf.Graph = class {
                 node.outputs.push(new gguf.Argument('output', [out]));
                 this.nodes.push(node);
                 perLayerOutputs[layer.name] = out;
-                if (((graph.type === 'qwen4exp' || graph.type === 'deepseek41' || graph.type === 'hy_v4_flash') && layer.name === 'per_layer_token_embd') || layer.name === 'value_embd') {
+                if (((graph.type === 'qwen4exp' || graph.type === 'clef2' || graph.type === 'deepseek41' || graph.type === 'hy_v4_flash') && layer.name === 'per_layer_token_embd') || layer.name === 'value_embd') {
                     perLayerInputValue = out;
                 }
                 if (perLayerOutputs.per_layer_token_embd && perLayerOutputs.per_layer_proj_norm && !perLayerInputValue) {
