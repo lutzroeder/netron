@@ -1126,16 +1126,7 @@ tf.Tensor = class {
                     case DataType.DT_INVALID: {
                         break;
                     }
-                    case DataType.DT_BFLOAT16: {
-                        const values = tensor.half_val || [];
-                        this._values = new Uint8Array(values.length << 2);
-                        const view = new DataView(this._values.buffer, this._values.byteOffset, this._values.byteLength);
-                        for (let i = 0; i < values.length; i++) {
-                            view.setUint32(i << 2, values[i] << 16, true);
-                        }
-                        this.encoding = '<';
-                        break;
-                    }
+                    case DataType.DT_BFLOAT16:
                     case DataType.DT_HALF: {
                         const values = tensor.half_val || [];
                         this._values = new Uint8Array(values.length << 1);
@@ -1269,16 +1260,7 @@ tf.TensorShape = class {
             if (shape.unknown_rank) {
                 this.dimensions = null;
             } else if (Array.isArray(shape.dim)) {
-                if (shape.dim.length === 0) {
-                    this.dimensions = [];
-                } else if (shape.dim.length === 1 && !shape.dim[0].size) {
-                    this.dimensions = [0];
-                } else {
-                    this.dimensions = shape.dim.map((dim) => {
-                        const size = dim.size && dim.size.toNumber ? dim.size.toNumber() : dim.size;
-                        return size && size !== -1 ? size : '?';
-                    });
-                }
+                this.dimensions = shape.dim.map((dim) => dim.size === -1n ? '?' : dim.size.toNumber());
             }
         }
     }
@@ -1294,7 +1276,7 @@ tf.TensorShape = class {
         if (this.dimensions.length === 0) {
             return '';
         }
-        return `[${this.dimensions.map((dim) => (dim && dim !== -1) ? dim.toString() : '?').join(',')}]`;
+        return `[${this.dimensions.join(',')}]`;
     }
 };
 
