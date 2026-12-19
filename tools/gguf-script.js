@@ -64,7 +64,7 @@ const classify = (template) => {
     return { section: 'input', bare: template };
 };
 
-const buildEntry = (groupName, members, overlay) => {
+const buildEntry = (groupName, members, overlay, names) => {
     const entry = { name: groupName };
     if (overlay) {
         const rest = Object.keys(overlay).filter((k) => k !== 'name' && !overlayKeys.includes(k));
@@ -75,11 +75,10 @@ const buildEntry = (groupName, members, overlay) => {
         }
     }
     const existing = entry.tensors || [];
-    const upstream = new Set(members);
     // Preserve curator-only aliases that carry a placeholder pattern (e.g.
     // `ffn_gate.{N}` for MoE per-expert tensors that upstream doesn't enumerate).
     const tensors = [
-        ...existing.filter((t) => upstream.has(t) || t.includes('{')),
+        ...existing.filter((t) => names.has(t) || t.includes('{')),
         ...members.filter((t) => !existing.includes(t))
     ];
     if (tensors.length > 1 || (tensors.length === 1 && tensors[0] !== groupName)) {
@@ -130,12 +129,14 @@ const generate = (archName, tensorList, tensorNames, existing) => {
     }
     const sectionGroups = new Map();
     const upstreamOrder = new Map();
+    const names = new Set();
     for (const enumKey of tensorList) {
         const template = tensorNames.get(enumKey);
         if (!template) {
             continue;
         }
         const { section: defaultSection, bare } = classify(template);
+        names.add(bare);
         const group = groupOf.get(bare) || bare;
         const section = curatorSection.get(group) || defaultSection;
         if (!sectionGroups.has(section)) {
@@ -157,7 +158,7 @@ const generate = (archName, tensorList, tensorNames, existing) => {
         for (const groupName of sectionOrder.get(sectionName) || []) {
             const overlay = overlayMap.get(groupName);
             if (groups.has(groupName)) {
-                result.push(buildEntry(groupName, groups.get(groupName), overlay));
+                result.push(buildEntry(groupName, groups.get(groupName), overlay, names));
                 seen.add(groupName);
             } else if (overlay.type) {
                 result.push(overlay);
@@ -165,7 +166,7 @@ const generate = (archName, tensorList, tensorNames, existing) => {
         }
         for (const groupName of upstreamOrder.get(sectionName) || []) {
             if (!seen.has(groupName)) {
-                result.push(buildEntry(groupName, groups.get(groupName), null));
+                result.push(buildEntry(groupName, groups.get(groupName), null, names));
             }
         }
         return result;
