@@ -3407,7 +3407,7 @@
         { "name": "ffn_down_shexp", "type": "MUL_MAT" },
         { "name": "ffn_gate_shexp", "type": "MUL_MAT" },
         { "name": "ffn_gate_up_exps", "type": "MUL_MAT_ID" },
-        { "name": "ssm", "type": "MAMBA2", "tensors": ["attn_qkv", "attn_gate", "ssm_a", "ssm_conv1d", "ssm_dt", "ssm_norm", "ssm_beta", "ssm_alpha", "ssm_out"] },
+        { "name": "ssm", "type": "MAMBA2", "tensors": ["attn_qkv", "attn_gate", "attn_qkv_gate", "ssm_a", "ssm_conv1d", "ssm_dt", "ssm_norm", "ssm_beta", "ssm_alpha", "ssm_beta_alpha", "ssm_out"] },
         { "name": "nextn.eh_proj", "type": "MUL_MAT" },
         { "name": "nextn.embed_tokens", "type": "EMBEDDING", "category": "Transform" },
         { "name": "nextn.enorm", "type": "RMS_NORM", "category": "Normalization" },
@@ -5732,6 +5732,64 @@
           { "name": "ffn_down", "type": "MUL_MAT" }
         ]
       }
+    }
+  },
+  {
+    "name": "aion",
+    "family": "decoder",
+    "graph": {
+      "input": [
+        { "name": "token_embd", "type": "EMBEDDING", "category": "Transform" }
+      ],
+      "blocks": [
+        { "name": "attn_norm", "type": "RMS_NORM", "category": "Normalization", "tensors": ["attn_norm", "attn_q_norm", "attn_k_norm"] },
+        { "name": "attention", "type": "MULTI_HEAD_ATTENTION", "category": "Attention", "tensors": ["attn_q", "attn_k", "attn_v", "attn_output"], "position_encoding": "rope", "has_qk_norm": true },
+        { "name": "ffn_norm", "type": "RMS_NORM", "category": "Normalization" },
+        { "name": "ffn_gate", "type": "MUL_MAT" },
+        { "name": "ffn_up", "type": "MUL_MAT" },
+        { "name": "ffn_down", "type": "MUL_MAT" },
+        { "name": "attn_qkv" }
+      ],
+      "output": [
+        { "name": "output_norm", "type": "RMS_NORM", "category": "Normalization" },
+        { "name": "output", "type": "MUL_MAT" }
+      ]
+    }
+  },
+  {
+    "name": "nemochonk",
+    "family": "delta-hybrid",
+    "graph": {
+      "input": [
+        { "name": "token_embd", "type": "EMBEDDING", "category": "Transform" }
+      ],
+      "blocks": [
+        { "name": "hc_attn", "type": "HYPER_CONNECTION", "tensors": ["hc_attn_read", "attn_norm", "hc_attn_write", "hc_attn_mix"] },
+        { "name": "hc_moe", "type": "HYPER_CONNECTION", "tensors": ["hc_moe_read", "ffn_pre_exp_norm"] },
+        { "name": "attention", "type": "MULTI_HEAD_ATTENTION", "category": "Attention", "tensors": ["attn_q", "attn_k", "attn_v", "attn_output", "indexer.k_norm", "indexer.q_norm", "indexer.proj", "indexer.attn_k", "indexer.attn_q_b"] },
+        { "name": "ssm", "type": "MAMBA2", "tensors": ["attn_q", "attn_k", "attn_v", "ssm_conv1d", "ssm_alpha", "ssm_beta", "ssm_a", "ssm_dt", "attn_gate", "ssm_norm", "attn_output"] },
+        { "name": "hc_ffn", "type": "HYPER_CONNECTION", "tensors": ["hc_ffn_read", "ffn_norm", "hc_ffn_write", "hc_ffn_mix"] },
+        { "name": "ffn_gate_inp", "type": "MUL_MAT" },
+        { "name": "exp_probs_b", "type": "ADD" },
+        { "name": "ffn_latent_down", "type": "MUL_MAT" },
+        { "name": "ffn_up_exps", "type": "MUL_MAT_ID" },
+        { "name": "ffn_down_exps", "type": "MUL_MAT_ID" },
+        { "name": "ffn_latent_norm", "type": "RMS_NORM", "category": "Normalization", "tensors": ["ffn_routed_norm"] },
+        { "name": "ffn_latent_up", "type": "MUL_MAT" },
+        { "name": "ffn_up_shexp", "type": "MUL_MAT" },
+        { "name": "ffn_down_shexp", "type": "MUL_MAT" },
+        { "name": "ffn_up", "type": "MUL_MAT" },
+        { "name": "ffn_down", "type": "MUL_MAT" },
+        { "name": "nextn.eh_proj", "type": "MUL_MAT" },
+        { "name": "nextn.enorm", "type": "RMS_NORM", "category": "Normalization" },
+        { "name": "nextn.hnorm", "type": "RMS_NORM", "category": "Normalization" },
+        { "name": "nextn.shared_head_norm", "type": "RMS_NORM", "category": "Normalization" }
+      ],
+      "output": [
+        { "name": "hc_head_read", "type": "HYPER_CONNECTION" },
+        { "name": "output_norm", "type": "RMS_NORM", "category": "Normalization" },
+        { "name": "output", "type": "MUL_MAT" }
+      ]
     }
   }
 ]

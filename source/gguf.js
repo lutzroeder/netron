@@ -177,9 +177,9 @@ gguf.Graph = class {
                     addNode(use(groupName), [value], out);
                     return out;
                 };
-                const buildFfn = (input) => {
+                const buildFfn = (input, routed = null) => {
                     if (hasMoe) {
-                        const moeInput = applyComponent('ffn_pre_norm_2', input);
+                        const moeInput = routed || applyComponent('ffn_pre_norm_2', input);
                         let g1 = newValue();
                         addNode(use('ffn_gate_inp'), [moeInput], g1);
                         // Expert routing bias (deepseek/step/bailing MoE): added to the
@@ -277,7 +277,7 @@ gguf.Graph = class {
                     addNode(use('engram'), perLayerInputValue ? [prevValue, perLayerInputValue] : [prevValue], out);
                     prevValue = out;
                 }
-                if ((graph.type === 'qwen4exp' || graph.type === 'clef2') && has('hc_attn') && has('hc_ffn')) {
+                if ((graph.type === 'qwen4exp' || graph.type === 'clef2' || graph.type === 'nemochonk') && has('hc_attn')) {
                     let residual = prevValue || newValue();
                     if (has('ple')) {
                         const out = newValue();
@@ -287,6 +287,12 @@ gguf.Graph = class {
                     }
                     const tokenInput = newValue();
                     addNode(use('hc_attn'), [residual], tokenInput);
+                    // NemoChonk reads the MoE router input from the layer input streams (nemochonk.cpp:226)
+                    let routed = null;
+                    if (has('hc_moe')) {
+                        routed = newValue();
+                        addNode(use('hc_moe'), [residual], routed);
+                    }
                     let tokenOutput = tokenInput;
                     for (const name of ['attention', 'ssm']) {
                         if (has(name)) {
@@ -297,12 +303,15 @@ gguf.Graph = class {
                     }
                     const tokenResidual = newValue();
                     addOp('HYPER_CONNECTION', [residual, tokenOutput], tokenResidual);
-                    const ffnInput = newValue();
-                    addNode(use('hc_ffn'), [tokenResidual], ffnInput);
-                    const ffnOutput = buildFfn(ffnInput);
-                    const output = newValue();
-                    addOp('HYPER_CONNECTION', [tokenResidual, ffnOutput], output);
-                    prevValue = output;
+                    prevValue = tokenResidual;
+                    if (has('hc_ffn')) {
+                        const ffnInput = newValue();
+                        addNode(use('hc_ffn'), [tokenResidual], ffnInput);
+                        const ffnOutput = buildFfn(ffnInput, routed);
+                        const output = newValue();
+                        addOp('HYPER_CONNECTION', [tokenResidual, ffnOutput], output);
+                        prevValue = output;
+                    }
                 } else if (has('attn_norm') && has('attention') && !has('ffn_norm') && !has('attn_post_norm') && hasFfn) {
                     // Parallel attention + FFN (phi-2, falcon)
                     const inp = prevValue || newValue();
