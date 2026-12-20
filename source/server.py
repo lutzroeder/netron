@@ -1,6 +1,7 @@
 """ Python Server implementation """
 
 import errno
+import html
 import http.server
 import importlib
 import importlib.metadata
@@ -94,12 +95,15 @@ class _HTTPRequestHandler(http.server.BaseHTTPRequestHandler):
                     ]
                     base = self.content.base
                     if base:
+                        base = html.escape(base)
                         meta.append('<meta name="file" content="/data/' + base + '">')
                     name = self.content.name
                     if name:
+                        name = html.escape(name)
                         meta.append('<meta name="name" content="' + name + '">')
                     identifier = self.content.identifier
                     if identifier:
+                        identifier = html.escape(identifier)
                         meta.append(f'<meta name="identifier" content="{identifier}">')
                     meta = "\n".join(meta)
                     regex = r'<meta name="version" content=".*">'
