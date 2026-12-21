@@ -392,6 +392,39 @@ litert.lm.proto.LlmModelType = class LlmModelType {
     }
 };
 
+litert.lm.proto.NormalizationConfig = class NormalizationConfig {
+
+    constructor() {
+        this.mean = [];
+        this.std = [];
+    }
+
+    static decode(reader, length) {
+        const message = new litert.lm.proto.NormalizationConfig();
+        const end = length === undefined ? reader.length : reader.position + length;
+        while (reader.position < end) {
+            const tag = reader.uint32();
+            switch (tag >>> 3) {
+                case 1:
+                    message.mean = reader.floats(message.mean, tag);
+                    break;
+                case 2:
+                    message.std = reader.floats(message.std, tag);
+                    break;
+                case 3:
+                    message.rescale_factor = reader.float();
+                    break;
+                default:
+                    reader.skipType(tag & 7);
+                    break;
+            }
+        }
+        return message;
+    }
+};
+
+litert.lm.proto.NormalizationConfig.prototype.rescale_factor = 0;
+
 litert.lm.proto.GenericModel = class GenericModel {
 
     static decode(reader, length) {
@@ -432,6 +465,15 @@ litert.lm.proto.GenericModel = class GenericModel {
                     break;
                 case 13:
                     message.pooling_kernel_size = reader.int32();
+                    break;
+                case 42:
+                    message.emit_positions = reader.bool();
+                    break;
+                case 43:
+                    message.merge_patches = reader.bool();
+                    break;
+                case 44:
+                    message.normalization_config = litert.lm.proto.NormalizationConfig.decode(reader, reader.uint32());
                     break;
                 case 14:
                     message.start_of_image_token = litert.lm.proto.TokenUnion.decode(reader, reader.uint32());
@@ -537,6 +579,9 @@ litert.lm.proto.GenericModel.prototype.patch_width = 0;
 litert.lm.proto.GenericModel.prototype.patch_height = 0;
 litert.lm.proto.GenericModel.prototype.max_num_patches = 0;
 litert.lm.proto.GenericModel.prototype.pooling_kernel_size = 0;
+litert.lm.proto.GenericModel.prototype.emit_positions = false;
+litert.lm.proto.GenericModel.prototype.merge_patches = false;
+litert.lm.proto.GenericModel.prototype.normalization_config = null;
 litert.lm.proto.GenericModel.prototype.start_of_image_token = null;
 litert.lm.proto.GenericModel.prototype.end_of_image_token = null;
 litert.lm.proto.GenericModel.prototype.image_prefix = "";
