@@ -81,7 +81,8 @@ mindspore.schema.ReduceMode = {
     ReduceSumSquare: 5, '5': 'ReduceSumSquare',
     ReduceASum: 6, '6': 'ReduceASum',
     ReduceAll: 7, '7': 'ReduceAll',
-    ReduceL2: 8, '8': 'ReduceL2'
+    ReduceL2: 8, '8': 'ReduceL2',
+    ReduceL1: 9, '9': 'ReduceL1'
 };
 
 mindspore.schema.PoolMode = {
@@ -398,6 +399,9 @@ mindspore.schema.PrimitiveType = class {
             case 219: return mindspore.schema.Tril.decode(reader, position);
             case 220: return mindspore.schema.AdamWeightDecay.decode(reader, position);
             case 221: return mindspore.schema.FillV2.decode(reader, position);
+            case 222: return mindspore.schema.LogicalXor.decode(reader, position);
+            case 223: return mindspore.schema.MatMulInteger.decode(reader, position);
+            case 224: return mindspore.schema.Sign.decode(reader, position);
             default: return undefined;
         }
     }
@@ -625,6 +629,9 @@ mindspore.schema.PrimitiveType = class {
             case 'Tril': return mindspore.schema.Tril.decodeText(reader, json);
             case 'AdamWeightDecay': return mindspore.schema.AdamWeightDecay.decodeText(reader, json);
             case 'FillV2': return mindspore.schema.FillV2.decodeText(reader, json);
+            case 'LogicalXor': return mindspore.schema.LogicalXor.decodeText(reader, json);
+            case 'MatMulInteger': return mindspore.schema.MatMulInteger.decodeText(reader, json);
+            case 'Sign': return mindspore.schema.Sign.decodeText(reader, json);
             default: return undefined;
         }
     }
@@ -818,6 +825,7 @@ mindspore.schema.ArgMaxFusion = class ArgMaxFusion {
         $.top_k = reader.int64_(position, 6, 1n);
         $.keep_dims = reader.bool_(position, 8, false);
         $.out_max_value = reader.bool_(position, 10, false);
+        $.select_last_index = reader.bool_(position, 12, false);
         return $;
     }
 
@@ -827,6 +835,7 @@ mindspore.schema.ArgMaxFusion = class ArgMaxFusion {
         $.top_k = reader.int64(json.top_k, 1n);
         $.keep_dims = reader.value(json.keep_dims, false);
         $.out_max_value = reader.value(json.out_max_value, false);
+        $.select_last_index = reader.value(json.select_last_index, false);
         return $;
     }
 };
@@ -839,6 +848,7 @@ mindspore.schema.ArgMinFusion = class ArgMinFusion {
         $.top_k = reader.int64_(position, 6, 1n);
         $.keep_dims = reader.bool_(position, 8, false);
         $.out_max_value = reader.bool_(position, 10, false);
+        $.select_last_index = reader.bool_(position, 12, false);
         return $;
     }
 
@@ -848,6 +858,7 @@ mindspore.schema.ArgMinFusion = class ArgMinFusion {
         $.top_k = reader.int64(json.top_k, 1n);
         $.keep_dims = reader.value(json.keep_dims, false);
         $.out_max_value = reader.value(json.out_max_value, false);
+        $.select_last_index = reader.value(json.select_last_index, false);
         return $;
     }
 };
@@ -924,6 +935,7 @@ mindspore.schema.AvgPoolFusion = class AvgPoolFusion {
         $.format = reader.int32_(position, 14, 0);
         $.global = reader.bool_(position, 16, false);
         $.activation_type = reader.int8_(position, 18, 0);
+        $.is_same_lower = reader.bool_(position, 20, false);
         return $;
     }
 
@@ -937,6 +949,7 @@ mindspore.schema.AvgPoolFusion = class AvgPoolFusion {
         $.format = mindspore.schema.Format[json.format];
         $.global = reader.value(json.global, false);
         $.activation_type = mindspore.schema.ActivationType[json.activation_type];
+        $.is_same_lower = reader.value(json.is_same_lower, false);
         return $;
     }
 };
@@ -2184,7 +2197,8 @@ mindspore.schema.L2NormalizeFusion = class L2NormalizeFusion {
         const $ = new mindspore.schema.L2NormalizeFusion();
         $.axis = reader.int64s_(position, 4);
         $.epsilon = reader.float32_(position, 6, 0);
-        $.activation_type = reader.int8_(position, 8, 0);
+        $.p = reader.int64_(position, 8, 2n);
+        $.activation_type = reader.int8_(position, 10, 0);
         return $;
     }
 
@@ -2192,6 +2206,7 @@ mindspore.schema.L2NormalizeFusion = class L2NormalizeFusion {
         const $ = new mindspore.schema.L2NormalizeFusion();
         $.axis = reader.array(json.axis);
         $.epsilon = reader.value(json.epsilon, 0);
+        $.p = reader.int64(json.p, 2n);
         $.activation_type = mindspore.schema.ActivationType[json.activation_type];
         return $;
     }
@@ -2258,6 +2273,7 @@ mindspore.schema.MaxPoolFusion = class MaxPoolFusion {
         $.format = reader.int32_(position, 14, 0);
         $.global = reader.bool_(position, 16, false);
         $.activation_type = reader.int8_(position, 18, 0);
+        $.is_same_lower = reader.bool_(position, 20, false);
         return $;
     }
 
@@ -2271,6 +2287,7 @@ mindspore.schema.MaxPoolFusion = class MaxPoolFusion {
         $.format = mindspore.schema.Format[json.format];
         $.global = reader.value(json.global, false);
         $.activation_type = mindspore.schema.ActivationType[json.activation_type];
+        $.is_same_lower = reader.value(json.is_same_lower, false);
         return $;
     }
 };
@@ -2362,13 +2379,15 @@ mindspore.schema.MinimumGrad = class MinimumGrad {
 
 mindspore.schema.Mod = class Mod {
 
-    static decode(/* reader, position */) {
+    static decode(reader, position) {
         const $ = new mindspore.schema.Mod();
+        $.fmod = reader.int64_(position, 4, 0n);
         return $;
     }
 
-    static decodeText(/* reader, json */) {
+    static decodeText(reader, json) {
         const $ = new mindspore.schema.Mod();
+        $.fmod = reader.int64(json.fmod, 0n);
         return $;
     }
 };
@@ -2892,13 +2911,19 @@ mindspore.schema.SGD = class SGD {
 
 mindspore.schema.Shape = class Shape {
 
-    static decode(/* reader, position */) {
+    static decode(reader, position) {
         const $ = new mindspore.schema.Shape();
+        $.start = reader.int64_(position, 4, 0n);
+        $.end = reader.int64_(position, 6, 0n);
+        $.has_end = reader.bool_(position, 8, false);
         return $;
     }
 
-    static decodeText(/* reader, json */) {
+    static decodeText(reader, json) {
         const $ = new mindspore.schema.Shape();
+        $.start = reader.int64(json.start, 0n);
+        $.end = reader.int64(json.end, 0n);
+        $.has_end = reader.value(json.has_end, false);
         return $;
     }
 };
@@ -3367,7 +3392,7 @@ mindspore.schema.TopKFusion = class TopKFusion {
         const $ = new mindspore.schema.TopKFusion();
         $.sorted = reader.bool_(position, 4, true);
         $.axis = reader.int64_(position, 6, 0n);
-        $.largest = reader.int64_(position, 8, 0n);
+        $.largest = reader.int64_(position, 8, 1n);
         return $;
     }
 
@@ -3375,7 +3400,7 @@ mindspore.schema.TopKFusion = class TopKFusion {
         const $ = new mindspore.schema.TopKFusion();
         $.sorted = reader.value(json.sorted, true);
         $.axis = reader.int64(json.axis, 0n);
-        $.largest = reader.int64(json.largest, 0n);
+        $.largest = reader.int64(json.largest, 1n);
         return $;
     }
 };
@@ -3493,12 +3518,18 @@ mindspore.schema.GRU = class GRU {
     static decode(reader, position) {
         const $ = new mindspore.schema.GRU();
         $.bidirectional = reader.bool_(position, 4, false);
+        $.reverse = reader.bool_(position, 6, false);
+        $.clip = reader.float32_(position, 8, 0);
+        $.linear_before_reset = reader.int32_(position, 10, 0);
         return $;
     }
 
     static decodeText(reader, json) {
         const $ = new mindspore.schema.GRU();
         $.bidirectional = reader.value(json.bidirectional, false);
+        $.reverse = reader.value(json.reverse, false);
+        $.clip = reader.value(json.clip, 0);
+        $.linear_before_reset = reader.value(json.linear_before_reset, 0);
         return $;
     }
 };
@@ -4373,6 +4404,49 @@ mindspore.schema.FillV2 = class FillV2 {
 
     static decodeText(/* reader, json */) {
         const $ = new mindspore.schema.FillV2();
+        return $;
+    }
+};
+
+mindspore.schema.LogicalXor = class LogicalXor {
+
+    static decode(/* reader, position */) {
+        const $ = new mindspore.schema.LogicalXor();
+        return $;
+    }
+
+    static decodeText(/* reader, json */) {
+        const $ = new mindspore.schema.LogicalXor();
+        return $;
+    }
+};
+
+mindspore.schema.MatMulInteger = class MatMulInteger {
+
+    static decode(reader, position) {
+        const $ = new mindspore.schema.MatMulInteger();
+        $.has_a_zero_point = reader.bool_(position, 4, false);
+        $.has_b_zero_point = reader.bool_(position, 6, false);
+        return $;
+    }
+
+    static decodeText(reader, json) {
+        const $ = new mindspore.schema.MatMulInteger();
+        $.has_a_zero_point = reader.value(json.has_a_zero_point, false);
+        $.has_b_zero_point = reader.value(json.has_b_zero_point, false);
+        return $;
+    }
+};
+
+mindspore.schema.Sign = class Sign {
+
+    static decode(/* reader, position */) {
+        const $ = new mindspore.schema.Sign();
+        return $;
+    }
+
+    static decodeText(/* reader, json */) {
+        const $ = new mindspore.schema.Sign();
         return $;
     }
 };
