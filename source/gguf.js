@@ -238,7 +238,8 @@ gguf.Graph = class {
                     addNode(use('layer_out_scale'), [value], out);
                     return out;
                 };
-                const ropeFreqs = ropeFreqsValue;
+                // Quark local layers use plain RoPE (quark.cpp:get_rope_params)
+                const ropeFreqs = has('local_mix') ? null : ropeFreqsValue;
                 const buildAttention = (input, output) => {
                     const inputs = ropeFreqs ? [input, ropeFreqs] : [input];
                     addNode(use('attention'), inputs, output);
@@ -368,7 +369,11 @@ gguf.Graph = class {
                         const s1 = newValue();
                         addNode(use('ssm'), [n1], s1);
                         const sum = newValue();
-                        addOp('ADD', [a1, s1], sum);
+                        if (has('local_mix')) {
+                            addNode(use('local_mix'), [a1, s1], sum);
+                        } else {
+                            addOp('ADD', [a1, s1], sum);
+                        }
                         preAdd1 = sum;
                     }
                     if (has('attn_post_norm')) {
