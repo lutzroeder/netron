@@ -1260,7 +1260,7 @@ dagre.layout = (nodes, edges, layout, state) => {
         //       relationship parameter, are included in the graph (without hierarchy).
         //    4. Edges incident on movable nodes, selected by the relationship parameter, are added to the output graph.
         //    5. The weights for copied edges are aggregated as need, since the output graph is not a multi-graph.
-        const buildLayerGraph = (g, nodes, rankIndexes, rank, relationship) => {
+        const buildLayerGraph = (g, nodes, rank, relationship) => {
             let root = '';
             while (g.hasNode((root = uniqueId('_root')))) {
                 // continue
@@ -1271,59 +1271,25 @@ dagre.layout = (nodes, edges, layout, state) => {
                 const node = g.node(v);
                 return node ? node.label : undefined;
             });
-            const length = nodes.length;
-            if (g.hasBorder) {
-                let i = 0;
-                while (i < length) {
-                    const node = nodes[i++];
-                    const label = node.label;
-                    if (label.rank === rank || 'minRank' in label && 'maxRank' in label && label.minRank <= rank && rank <= label.maxRank) {
-                        const v = node.v;
-                        graph.setNode(v);
-                        const parent = g.parent(v);
-                        graph.setParent(v, parent || root);
-                        // This assumes we have only short edges!
-                        if (relationship) {
-                            for (const e of node.in) {
-                                graph.setEdge(e.v, v, { weight: e.label.weight });
-                            }
-                        } else {
-                            for (const e of node.out) {
-                                graph.setEdge(e.w, v, { weight: e.label.weight });
-                            }
-                        }
-                        if ('minRank' in label) {
-                            graph.setNode(v, {
-                                borderLeft: label.borderLeft[rank],
-                                borderRight: label.borderRight[rank]
-                            });
-                        }
+            for (const node of nodes) {
+                const { v, label } = node;
+                graph.setNode(v);
+                graph.setParent(v, g.parent(v) || root);
+                // This assumes we have only short edges!
+                if (relationship) {
+                    for (const e of node.in) {
+                        graph.setEdge(e.v, v, { weight: e.label.weight });
+                    }
+                } else {
+                    for (const e of node.out) {
+                        graph.setEdge(e.w, v, { weight: e.label.weight });
                     }
                 }
-            } else {
-                // When label.borderTop isn't set, labels don't have minRank and maxRank properties so checking them can be skipped.
-                // And in that case, iterating nodes can be sped up by presorting nodes and using start indexes of each rank.
-                let i = rankIndexes.get(rank);
-                while (i < length) {
-                    const node = nodes[i++];
-                    const label = node.label;
-                    if (label.rank !== rank) {
-                        break;
-                    }
-                    const v = node.v;
-                    graph.setNode(v);
-                    const parent = g.parent(v);
-                    graph.setParent(v, parent || root);
-                    // This assumes we have only short edges!
-                    if (relationship) {
-                        for (const e of node.in) {
-                            graph.setEdge(e.v, v, { weight: e.label.weight });
-                        }
-                    } else {
-                        for (const e of node.out) {
-                            graph.setEdge(e.w, v, { weight: e.label.weight });
-                        }
-                    }
+                if ('minRank' in label) {
+                    graph.setNode(v, {
+                        borderLeft: label.borderLeft[rank],
+                        borderRight: label.borderRight[rank]
+                    });
                 }
             }
             return graph;
@@ -1340,24 +1306,22 @@ dagre.layout = (nodes, edges, layout, state) => {
         const rank = maxRank(g) || 0;
         const downLayerGraphs = new Array(rank);
         const upLayerGraphs = new Array(rank);
-        const nodes = Array.from(g.nodes.values());
-        let rankIndexes = null;
-        if (!g.hasBorder) {
-            nodes.sort((a, b) => {
-                return a.label.rank - b.label.rank;
-            });
-            rankIndexes = new Map();
-            for (let i = 0; i < nodes.length; ++i) {
-                const node = nodes[i];
-                const rank = node.label.rank;
-                if (!rankIndexes.has(rank)) {
-                    rankIndexes.set(rank, i);
+        const nodesByRank = Array.from({ length: rank + 1 }, () => []);
+        // Keep insertion order within each rank, including clusters that span multiple ranks.
+        for (const node of g.nodes.values()) {
+            const { rank, minRank, maxRank } = node.label;
+            if (minRank !== undefined && maxRank !== undefined) {
+                for (let i = minRank; i <= maxRank; i++) {
+                    nodesByRank[i].push(node);
                 }
+            }
+            if (rank !== undefined && !(minRank <= rank && rank <= maxRank)) {
+                nodesByRank[rank].push(node);
             }
         }
         for (let i = 0; i < rank; i++) {
-            downLayerGraphs[i] = buildLayerGraph(g, nodes, rankIndexes, i + 1, true);
-            upLayerGraphs[i] = buildLayerGraph(g, nodes, rankIndexes, rank - i - 1, false);
+            downLayerGraphs[i] = buildLayerGraph(g, nodesByRank[i + 1], i + 1, true);
+            upLayerGraphs[i] = buildLayerGraph(g, nodesByRank[rank - i - 1], rank - i - 1, false);
         }
         let bestCC = Number.POSITIVE_INFINITY;
         let best = [];
