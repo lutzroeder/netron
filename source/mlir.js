@@ -23032,6 +23032,11 @@ _.llvm.LLVMDialect = class extends _.Dialect {
         if (__visibility) {
             result.addAttribute('visibility_', __visibility);
         }
+        const dllStorageClassKeywords = ['dllimport', 'dllexport'];
+        const __dllStorageClass = parser.parseOptionalKeyword(dllStorageClassKeywords);
+        if (__dllStorageClass) {
+            result.addAttribute('dll_storage_class', __dllStorageClass);
+        }
         this.parseLLVMThreadLocal(parser, result);
         const unnamedAddrKeywords = ['unnamed_addr', 'local_unnamed_addr'];
         const __unnamedAddr = parser.parseOptionalKeyword(unnamedAddrKeywords);
@@ -23079,6 +23084,11 @@ _.llvm.LLVMDialect = class extends _.Dialect {
         const __visibility = parser.parseOptionalKeyword(visibilityKeywords);
         if (__visibility) {
             result.addAttribute('visibility_', __visibility);
+        }
+        const dllStorageClassKeywords = ['dllimport', 'dllexport'];
+        const __dllStorageClass = parser.parseOptionalKeyword(dllStorageClassKeywords);
+        if (__dllStorageClass) {
+            result.addAttribute('dll_storage_class', __dllStorageClass);
         }
         this.parseLLVMThreadLocal(parser, result);
         const unnamedAddrKeywords = ['unnamed_addr', 'local_unnamed_addr'];
@@ -23481,6 +23491,11 @@ _.llvm.LLVMDialect = class extends _.Dialect {
         const __visibility = parser.parseOptionalKeyword(visibilityKeywords);
         if (__visibility) {
             result.addAttribute('visibility_', __visibility);
+        }
+        const dllStorageClassKeywords = ['dllimport', 'dllexport'];
+        const __dllStorageClass = parser.parseOptionalKeyword(dllStorageClassKeywords);
+        if (__dllStorageClass) {
+            result.addAttribute('dll_storage_class', __dllStorageClass);
         }
         const unnamedAddrKeywords = ['unnamed_addr', 'local_unnamed_addr'];
         const __unnamedAddr = parser.parseOptionalKeyword(unnamedAddrKeywords);

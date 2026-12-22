@@ -23489,6 +23489,7 @@
       { "name": "function_entry_count", "type": "OptionalAttr<LLVM_FunctionEntryCountAttr>" },
       { "name": "memory_effects", "type": "OptionalAttr<LLVM_MemoryEffectsAttr>" },
       { "name": "visibility_", "type": "DefaultValuedAttr<Visibility{hidden|protected}, mlir::LLVM::Visibility::Default>" },
+      { "name": "dll_storage_class", "type": "DefaultValuedAttr<DLLStorageClass{dllimport|dllexport}, mlir::LLVM::DLLStorageClass::Default>" },
       { "name": "arm_streaming", "type": "UnitAttr" },
       { "name": "arm_locally_streaming", "type": "UnitAttr" },
       { "name": "arm_streaming_compatible", "type": "UnitAttr" },
@@ -25527,7 +25528,7 @@
       { "name": "stride", "type": "AnySignlessInteger" }
     ],
     "results": [
-      { "name": "res", "type": "LLVM_AnyVector" }
+      { "name": "res", "type": "LLVM_AnyFixedVector" }
     ],
     "attributes": [
       { "name": "isVolatile", "type": "I1Attr" },
@@ -25539,7 +25540,7 @@
   {
     "name": "llvm.intr.matrix.column.major.store",
     "operands": [
-      { "name": "matrix", "type": "LLVM_AnyVector" },
+      { "name": "matrix", "type": "LLVM_AnyFixedVector" },
       { "name": "data", "type": "LLVM_AnyPointer" },
       { "name": "stride", "type": "AnySignlessInteger" }
     ],
@@ -25553,11 +25554,11 @@
   {
     "name": "llvm.intr.matrix.multiply",
     "operands": [
-      { "name": "lhs", "type": "LLVM_AnyVector" },
-      { "name": "rhs", "type": "LLVM_AnyVector" }
+      { "name": "lhs", "type": "LLVM_AnyFixedVector" },
+      { "name": "rhs", "type": "LLVM_AnyFixedVector" }
     ],
     "results": [
-      { "name": "res", "type": "LLVM_AnyVector" }
+      { "name": "res", "type": "LLVM_AnyFixedVector" }
     ],
     "attributes": [
       { "name": "lhs_rows", "type": "I32Attr" },
@@ -25569,10 +25570,10 @@
   {
     "name": "llvm.intr.matrix.transpose",
     "operands": [
-      { "name": "matrix", "type": "LLVM_AnyVector" }
+      { "name": "matrix", "type": "LLVM_AnyFixedVector" }
     ],
     "results": [
-      { "name": "res", "type": "LLVM_AnyVector" }
+      { "name": "res", "type": "LLVM_AnyFixedVector" }
     ],
     "attributes": [
       { "name": "rows", "type": "I32Attr" },
@@ -27426,6 +27427,7 @@
       { "name": "tls_mode", "type": "DefaultValuedAttr<LLVM_TLSMode{NotThreadLocal|GeneralDynamic|LocalDynamic|InitialExec|LocalExec}, mlir::LLVM::ThreadLocalMode::NotThreadLocal>" },
       { "name": "unnamed_addr", "type": "OptionalAttr<UnnamedAddr{local_unnamed_addr|unnamed_addr}>" },
       { "name": "visibility_", "type": "DefaultValuedAttr<Visibility{hidden|protected}, mlir::LLVM::Visibility::Default>" },
+      { "name": "dll_storage_class", "type": "DefaultValuedAttr<DLLStorageClass{dllimport|dllexport}, mlir::LLVM::DLLStorageClass::Default>" },
       { "name": "sym_visibility", "type": "OptionalAttr<StrAttr>" }
     ],
     "regions": [
@@ -27470,6 +27472,7 @@
       { "name": "comdat", "type": "OptionalAttr<SymbolRefAttr>" },
       { "name": "dbg_exprs", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_DIGlobalVariableExpressionAttr>>" },
       { "name": "visibility_", "type": "DefaultValuedAttr<Visibility{hidden|protected}, mlir::LLVM::Visibility::Default>" },
+      { "name": "dll_storage_class", "type": "DefaultValuedAttr<DLLStorageClass{dllimport|dllexport}, mlir::LLVM::DLLStorageClass::Default>" },
       { "name": "target_specific_attrs", "type": "OptionalAttr<ArrayAttr>" },
       { "name": "sym_visibility", "type": "OptionalAttr<StrAttr>" },
       { "name": "partition", "type": "OptionalAttr<StrAttr>" }
@@ -32655,7 +32658,7 @@
   {
     "name": "mpmd.assign",
     "summary": "assign operation",
-    "description": "Assigns a local tensor to a mesh as fully replicated within that mesh.\n\n    This is a temporary op that is introduced when lowering jax ops, to move\n    from local types to mesh types. These ops will be eliminated during import,\n    when the inputs and results of the func op become mesh tensors.\n\n    The mesh name of the result type should correspond to a mesh in the\n    topology, and its global type should be identical to the operand type.\n\n    The origin of the assign op is the origin of mesh, e.g. named_computation,\n    mesh inference, etc.",
+    "description": "Assigns an unassigned (regular) tensor to a mesh as fully replicated within\n    that mesh.\n\n    This is a temporary op introduced during lowering to move from unassigned\n    tensor types to mesh tensor types. These ops are eliminated during import\n    once the inputs and results of the function become mesh tensors.\n\n    The mesh name of the result type should correspond to a mesh in the\n    topology, and its global type should be identical to the operand type.\n\n    The optional `origin` attribute records where the mesh assignment came from\n    (e.g., `named_computation`, mesh inference, etc.).",
     "operands": [
       { "name": "tensor", "type": "AnyTensor" }
     ],
@@ -32700,7 +32703,7 @@
   {
     "name": "mpmd.for",
     "summary": "For operator",
-    "description": "Returns the result of executing a body function for a fixed number of\n    iterations, with the iteration index available in the body.\n\n    An optional unroll factor, that must divide the number of iterations,\n    can be specified to unroll the body of the op by that factor, i.e. for\n    unroll factor N, the body is replicated to create N copies and the number of\n    iterations is reduced by a factor of 1/N. Each copy except the first uses\n    the results of the previous copy instead of the block arguments, and the\n    iteration index is multiplied by the unroll factor and incremented after\n    every copy.\n\n    A for operator can accept and return any types, but the TypeID of these\n    must be the same -- e.g. all tensor types or all MPMD mesh types etc. This\n    allows us to use the op at various levels, sharing implementation and\n    transformations.",
+    "description": "Returns the result of executing a body function for a fixed number of\n    iterations, with the iteration index available in the body.\n\n    An optional unroll factor, that must divide the number of iterations,\n    can be specified to unroll the body of the op by that factor, i.e. for\n    unroll factor N, the body is replicated to create N copies and the number of\n    iterations is reduced by a factor of 1/N. Each copy except the first uses\n    the results of the previous copy instead of the block arguments, and the\n    iteration index is multiplied by the unroll factor and incremented after\n    every copy.\n\n    A for operator can accept and return any types, but the TypeID of these\n    must be the same -- e.g. all tensor types or all MPMD mesh types etc. This\n    allows us to use the op at various levels, sharing implementation and\n    transformations.\n\n    Example:\n\n    ```mlir\n    %0 = mpmd.for (%arg0) {iterations = 3 : ui32, unroll_factor = 3 : ui32}\n        (%arg1: tensor<10xui32>, %index: tensor<ui32>) {\n      %1 = stablehlo.add %arg1, %arg1 : tensor<10xui32>\n      mpmd.return %1 : tensor<10xui32>\n    } : tensor<10xui32>\n    ```",
     "operands": [
       { "name": "tensors", "type": "Variadic<AnyType>" }
     ],
@@ -32719,7 +32722,7 @@
   {
     "name": "mpmd.fragment",
     "summary": "fragment operation",
-    "description": "Assigns a computation, i.e. a block of operations, to a specific mesh in an\n    MPMD topology, that is intended to be executed as an individual SPMD program\n    fragment.\n\n    The fragment takes and returns only mesh tensors that are assigned to the\n    same mesh as the fragment.\n\n    The mesh name of the fragment should correspond to a mesh in the topology.\n\n    The fragment includes a list of origins, i.e., metadata with information re\n    the original named_computations that formed this fragment, and a staged_id\n    defined _iff_ it is a user defined fragment, i.e., it has a non-empty list\n    of origins. The optional in_shardings specifies the sharding of the\n    block arguments of a fragment, which correspond to the operands.\n    The optional out_shardings specifies the shardings of the results.\n\n    The fragment's region shouldn't have any free variables, and the type of\n    each block arguments and returned values in the region is the global tensor\n    type of the corresponding mesh tensor.",
+    "description": "Assigns a computation, i.e. a block of operations, to a specific mesh in an\n    MPMD topology, that is intended to be executed as an individual SPMD program\n    fragment.\n\n    The fragment takes and returns mesh tensors assigned to the same mesh as the\n    fragment.\n\n    The mesh name of the fragment should correspond to a mesh in the topology.\n\n    The fragment includes a list of origins (metadata regarding the original\n    `named_computation` ops that formed this fragment) and an optional\n    `stage_id` (printed as `stage=...`), which may only be set on user-defined\n    fragments (fragments with a non-empty list of origins). The optional\n    `in_shardings` attribute specifies the shardings of the block arguments,\n    which correspond to the operands; the optional `out_shardings` attribute\n    specifies the shardings of the results.\n\n    The fragment's region shouldn't have any free variables, and the type of\n    each block argument and returned value in the region is the global tensor\n    type of the corresponding mesh tensor.\n\n    Example:\n\n    ```mlir\n    %0 = mpmd.fragment<mesh=\"mesh1\", origin=[\"f1\"], stage=0> (%arg0) (%arg1: tensor<12x16xf32>) {\n      mpmd.return %arg1 : tensor<12x16xf32>\n    } : (!mpmd.mesh_tensor<\"mesh1\", tensor<12x16xf32>>)\n      -> (!mpmd.mesh_tensor<\"mesh1\", tensor<12x16xf32>>)\n    ```",
     "operands": [
       { "name": "inputs", "type": "Variadic<MeshTensorOrToken>" }
     ],
@@ -32744,7 +32747,7 @@
   {
     "name": "mpmd.fragment_call",
     "summary": "fragment call operation",
-    "description": "Represents a call to a function that holds an MPMD fragment body, i.e. a\n    computation assigned to a specific mesh in an MPMD topology, that is\n    intended to be executed as an individual SPMD program fragment.\n\n    The mesh name of the fragment should correspond to a mesh in the topology of\n    the enclosing function, and that mesh shape should match that of the callee.\n\n    The origin specifies the user named computations that contributed to this\n    fragment call e.g. through merging.\n\n    The function input and result types of the callee must be the local tensor\n    types of the corresponding mesh tensors of this op's operands and results\n    respectively.\n\n    Example:\n\n    ```mlir\n    %2 = mpmd.fragment_call<mesh=\"m1\", origin=[]> @my_fragment(%0, %1) :\n      (mesh_tensor<...>, mesh_tensor<...>) -> mesh_tensor<...>\n    ```",
+    "description": "Represents a call to a function that holds an MPMD fragment body, i.e. a\n    computation assigned to a specific mesh in an MPMD topology, that is\n    intended to be executed as an individual SPMD program fragment.\n\n    The mesh name of the fragment should correspond to a mesh in the topology of\n    the enclosing function, and that mesh shape should match that of the callee.\n\n    The origin specifies the user named computations that contributed to this\n    fragment call e.g. through merging.\n\n    The function input and result types of the callee must be the global tensor\n    types of the corresponding mesh tensors of this op's operands and results\n    respectively.\n\n    Example:\n\n    ```mlir\n    %2 = mpmd.fragment_call<mesh=\"m1\", origin=[]> @my_fragment(%0, %1) :\n      (!mpmd.mesh_tensor<\"m1\", tensor<4x8xf32>>, !mpmd.mesh_tensor<\"m1\", tensor<4x8xf32>>)\n      -> !mpmd.mesh_tensor<\"m1\", tensor<4x8xf32>>\n    ```",
     "operands": [
       { "name": "tensors", "type": "Variadic<Mpmd_MeshTensorType>" }
     ],
@@ -32761,7 +32764,7 @@
   {
     "name": "mpmd.named_computation",
     "summary": "named scope operation",
-    "description": "Groups a computation, i.e. a block of operations, and gives it a name and\n    a transpose count via the UserOrigin attribute. This NamedComputation can be\n    used to assign a mesh to the computation in MPMD or for optimizations.\n\n    The transpose count (default=0) denotes whether the named computation has\n    been produced by a certain number of JAX AD transpose transformations.\n\n    The op's region shouldn't have any free variables, and the type of\n    each block arguments and returned values in the region must be the same as\n    the type of the inputs and the return type of the op.",
+    "description": "Groups a computation, i.e. a block of operations, and gives it a name and\n    a transpose count via the UserOrigin attribute. This NamedComputation can be\n    used to assign a mesh to the computation in MPMD or for optimizations.\n\n    The transpose count (default=0) denotes whether the named computation has\n    been produced by a certain number of JAX AD transpose transformations.\n\n    The op's region shouldn't have any free variables, and the type of\n    each block argument and returned value in the region must be the same as\n    the type of the inputs and the return type of the op.\n\n    Example:\n\n    ```mlir\n    %0 = mpmd.named_computation<\"stage1\"> (%arg0) (%arg1: tensor<4x8xf32>) {\n      %1 = stablehlo.add %arg1, %arg1 : tensor<4x8xf32>\n      mpmd.return %1 : tensor<4x8xf32>\n    } : (tensor<4x8xf32>) -> tensor<4x8xf32>\n    ```",
     "operands": [
       { "name": "tensors", "type": "Variadic<HLO_TensorOrToken>" }
     ],
@@ -32782,7 +32785,7 @@
   {
     "name": "mpmd.named_tensor",
     "summary": "Assign a tensor to a mesh",
-    "description": "An identity op that associates the result of the tensor with a given name.\n    This NamedTensor can be used to assign a mesh to the tensor in MPMD.\n\n    NOTE: this is different than TagOp in that TagOp is used for naming a tensor\n    and can be used to partition that tensor. NamedTensorOp is for MPMD programs\n    for tensors that may be explicitly assigned to meshes.",
+    "description": "An identity op that associates a tensor with a given name so it can be\n    explicitly assigned to a mesh in MPMD.\n\n    Example:\n\n    ```mlir\n    %0 = mpmd.named_tensor %arg0 name=\"my_tensor\" : tensor<4x8xf32>\n    ```",
     "operands": [
       { "name": "tensor", "type": "AnyTensor" }
     ],
@@ -32818,7 +32821,8 @@
   },
   {
     "name": "mpmd.return",
-    "summary": "The `mpmd.return` operation terminates the regions attached to mpmd\n    region-based ops. It is variadic: it takes as arguments a list of values\n    whose types can be any (but of the same kind, e.g. `AnyTensor`) and\n    therefore can be reused at various levels of the MPMD IR stack.",
+    "summary": "Terminates regions attached to MPMD region-based ops.",
+    "description": "The `mpmd.return` operation terminates the regions attached to MPMD\n    region-based ops (`mpmd.named_computation`, `mpmd.fragment`, and\n    `mpmd.for`). It is variadic and accepts values of any type so it can be\n    reused across different levels of the MPMD IR stack.",
     "operands": [
       { "name": "results", "type": "Variadic<AnyType>" }
     ],
@@ -32827,7 +32831,7 @@
   {
     "name": "mpmd.transfer",
     "summary": "transfer operation",
-    "description": "Transfers a distributed tensor from one mesh to another.\n\n    The mesh names of the operand and result types should correspond to meshes\n    in the topology, and their global types should be identical.",
+    "description": "Transfers a distributed tensor across meshes (inter-mesh transfer) or\n    within the same mesh (intra-mesh transfer) to change its `memory_kind`\n    (such as between `\"device\"` and `\"pinned_host\"`) or its SPMD sharding.\n\n    The mesh names of the operand and result types should correspond to meshes\n    in the topology, and their global types should be identical.",
     "operands": [
       { "name": "tensor", "type": "Mpmd_MeshTensorType" }
     ],
@@ -32839,7 +32843,7 @@
   {
     "name": "mpmd.unassign",
     "summary": "unassign operation",
-    "description": "Unassigns a fully replicated tensor from a mesh.\n\n    This is a temporary op that is introduced when lowering jax ops, to move\n    from local types to mesh types. These ops will be eliminated during import,\n    when the inputs and results of the func op become mesh tensors.\n\n    The mesh name of the operand type should correspond to a mesh in the\n    topology, and its global type should be identical to the result type.",
+    "description": "Unassigns a fully replicated tensor from a mesh back to an unassigned\n    (regular) tensor.\n\n    This is a temporary op introduced during lowering to move from mesh tensor\n    types to unassigned tensor types. These ops are eliminated during import\n    once the inputs and results of the function become mesh tensors.\n\n    The mesh name of the operand type should correspond to a mesh in the\n    topology, and its global type should be identical to the result type.\n\n    The optional `origin` attribute records the source origin of the mesh\n    assignment.",
     "operands": [
       { "name": "tensor", "type": "Mpmd_MeshTensorType" }
     ],
@@ -33526,6 +33530,35 @@
       { "name": "mbarId", "type": "Index" }
     ],
     "assemblyFormat": "$barriers `[` $mbarId `]` `,` $phaseParity `,` $ticks attr-dict `:` type($barriers)"
+  },
+  {
+    "name": "nvgpu.mma.block_scale",
+    "summary": "warp-level mma with block scaling",
+    "description": "The `nvgpu.mma.block_scale` op computes `D = (A * scale_A) * (B * scale_B) + C`\n    with all threads in a warp. It is the step between vector ops and\n    `nvvm.mma.block_scale`, like `nvgpu.mma.sync` is for `nvvm.mma.sync`.\n\n    Like `nvgpu.mma.sync`, the matrix operands are the vectors owned by each\n    thread. `scaleA` and `scaleB` hold four scale factors each, one per byte.\n    `byteIdA`, `threadIdA`, `byteIdB` and `threadIdB` select which bytes and\n    which threads of a quad provide the scale factors.\n\n    Supported kinds:\n    - `mxf8f6f4`: `mmaShape = [16, 8, 32]`, A and B elements are f8E4M3FN,\n      f8E5M2, f6E3M2FN, f6E2M3FN or f4E2M1FN (A and B may differ), scales\n      `x1` with `ue8m0`.\n    - `mxf4`: `mmaShape = [16, 8, 64]`, f4E2M1FN, scales `x2` with `ue8m0`.\n    - `mxf4nvf4`: `mmaShape = [16, 8, 64]`, f4E2M1FN, scales `x2` with\n      `ue8m0`, or `x4` with `ue8m0` or `ue4m3`.\n\n    This operation is meant to follow the semantics described here:\n    https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#warp-level-block-scaling\n\n    Example:\n\n    ```mlir\n    %d = nvgpu.mma.block_scale (%a, %b, %c) scales (%sa, %sb)\n           mmaShape = [16, 8, 64] kind = <mxf4nvf4> scaleVecSize = <x4>\n           blockScaleFormat = <ue4m3>\n         : (vector<4x8xf4E2M1FN>, vector<2x8xf4E2M1FN>, vector<2x2xf32>)\n           -> vector<2x2xf32>\n    ```",
+    "operands": [
+      { "name": "matrixA", "type": "FixedVectorOfRankAndType<[2], [AnyFloat]>" },
+      { "name": "matrixB", "type": "FixedVectorOfRankAndType<[2], [AnyFloat]>" },
+      { "name": "matrixC", "type": "FixedVectorOfRankAndType<[2], [F32]>" },
+      { "name": "scaleA", "type": "I32" },
+      { "name": "scaleB", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "VectorOfRankAndType<[2], [F32]>" }
+    ],
+    "attributes": [
+      { "name": "mmaShape", "type": "TypedArrayAttrBase<I64Attr>" },
+      { "name": "kind", "type": "MMABlockScaleKindAttr{mxf8f6f4|mxf4|mxf4nvf4}" },
+      { "name": "scaleVecSize", "type": "ScaleVecSizeAttr{x1|x2|x4}" },
+      { "name": "blockScaleFormat", "type": "BlockScaleFormatAttr{ue8m0|ue4m3}" },
+      { "name": "byteIdA", "type": "DefaultValuedAttr<I16Attr, 0>" },
+      { "name": "threadIdA", "type": "DefaultValuedAttr<I16Attr, 0>" },
+      { "name": "byteIdB", "type": "DefaultValuedAttr<I16Attr, 0>" },
+      { "name": "threadIdB", "type": "DefaultValuedAttr<I16Attr, 0>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['matrixC', 'res']>" }
+    ],
+    "assemblyFormat": "`(` $matrixA `,` $matrixB `,` $matrixC `)`\n    `scales` `(` $scaleA `,` $scaleB `)`\n    `mmaShape` `=` $mmaShape `kind` `=` $kind\n    `scaleVecSize` `=` $scaleVecSize `blockScaleFormat` `=` $blockScaleFormat\n    (`byteIdA` `=` $byteIdA^)? (`threadIdA` `=` $threadIdA^)?\n    (`byteIdB` `=` $byteIdB^)? (`threadIdB` `=` $threadIdB^)? attr-dict\n    `:` `(` type($matrixA) `,` type($matrixB) `,` type($matrixC) `)` `->` type($res)"
   },
   {
     "name": "nvgpu.mma.sp.sync",
@@ -36385,7 +36418,7 @@
   {
     "name": "nvvm.tcgen05.mma_smem_desc",
     "summary": "Constructs a Shared Memory descriptor for MMA Operands A or B",
-    "description": "The `nvvm.tcgen05_mma_smem_desc` constructs a Shared Memory descriptor\n    for tcgen05.mma. This descriptor is a 64-bit value which describes the\n    properties of multiplicand matrix in shared memory including its location\n    in the shared memory of the current CTA.\n\n    ```\n    +-----------+------+------------------------------------------------------+\n    | Bit-field | Size | Description                                          |\n    +-----------+------+------------------------------------------------------+\n    | 0-13      | 14   | Matrix start address                                 |\n    | 14-15     | 2    | Reserved                                             |\n    | 16-29     | 14   | Leading dim relative-offset (or) absolute-address    |\n    | 30-31     | 2    | Reserved                                             |\n    | 32-45     | 14   | Stride dimension byte offset                         |\n    | 46-48     | 3    | Fixed constant value of 0b001                        |\n    | 49-51     | 3    | Matrix base offset                                   |\n    | 52        | 1    | Leading dimension stride mode:                       |\n    |           |      |   0: byte offset relative                            |\n    |           |      |   1: byte address absolute                           |\n    | 53-60     | 8    | Fixed constant value of 0xb00000000                  |\n    | 61-63     | 3    | Swizzling mode:                                      |\n    |           |      |   0: No swizzling                                    |\n    |           |      |   1: 128-Byte with 32B atomic swizzling              |\n    |           |      |   2: 128-Byte swizzling                              |\n    |           |      |   4: 64-Byte swizzling                               |\n    |           |      |   6: 32-Byte swizzling                               |\n    |           |      |   (Values 3, 5 and 7 are invalid)                    |\n    +-----------+------+------------------------------------------------------+    \n    ```\n\n    Example:\n    ```mlir\n      %desc = nvvm.tcgen05.mma_smem_desc (%startAddr, %leadingDimOffset, %strideDimOffset,\n                                          %baseOffset, %leadingDimMode, %swizzleMode) : (i32, i32, i32, i8, i1, i8) -> i64\n    ```\n    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tcgen05-shared-memory-descriptor)",
+    "description": "The `nvvm.tcgen05.mma_smem_desc` constructs a Shared Memory descriptor\n    for tcgen05.mma. This descriptor is a 64-bit value which describes the\n    properties of multiplicand matrix in shared memory including its location\n    in the shared memory of the current CTA.\n\n    ```\n    +-----------+------+------------------------------------------------------+\n    | Bit-field | Size | Description                                          |\n    +-----------+------+------------------------------------------------------+\n    | 0-14      | 15   | Matrix start address                                 |\n    | 15        | 1    | Reserved                                             |\n    | 16-30     | 15   | Leading dim relative-offset (or) absolute-address    |\n    | 31        | 1    | Reserved                                             |\n    | 32-45     | 14   | Stride dimension byte offset                         |\n    | 46-48     | 3    | Fixed constant value of 0b001                        |\n    | 49-51     | 3    | Matrix base offset                                   |\n    | 52        | 1    | Leading dimension stride mode:                       |\n    |           |      |   0: byte offset relative                            |\n    |           |      |   1: byte address absolute                           |\n    | 53-60     | 8    | Fixed constant value of 0xb00000000                  |\n    | 61-63     | 3    | Swizzling mode:                                      |\n    |           |      |   0: No swizzling                                    |\n    |           |      |   1: 128-Byte with 32B atomic swizzling              |\n    |           |      |   2: 128-Byte swizzling                              |\n    |           |      |   4: 64-Byte swizzling                               |\n    |           |      |   6: 32-Byte swizzling                               |\n    |           |      |   (Values 3, 5 and 7 are invalid)                    |\n    +-----------+------+------------------------------------------------------+    \n    ```\n\n    The start, leading, and stride operands are encoded values in 16-byte\n    units; the four lowest bits of the byte address are omitted. The two\n    address-bearing fields preserve 15 bits independently of the\n    compilation target for family portability across targets with more\n    than 256 KiB of shared memory. On Blackwell, bits 14 and 30 are\n    reserved, but valid addresses leave them clear, so the emitted\n    descriptors are unchanged.\n\n    Example:\n    ```mlir\n      %desc = nvvm.tcgen05.mma_smem_desc (%startAddr, %leadingDimOffset, %strideDimOffset,\n                                          %baseOffset, %leadingDimMode, %swizzleMode) : (i32, i32, i32, i8, i1, i8) -> i64\n    ```\n    [For more information, see PTX ISA](https://docs.nvidia.com/cuda/parallel-thread-execution/#tcgen05-shared-memory-descriptor)",
     "operands": [
       { "name": "startAddr", "type": "I32" },
       { "name": "leadingDimOffset", "type": "I32" },
@@ -43092,7 +43125,7 @@
   {
     "name": "pdl.result",
     "summary": "Extract a result from an operation",
-    "description": "`pdl.result` operations extract result edges from an operation node within\n    a pattern or rewrite region. The provided index is zero-based, and\n    represents the concrete result to extract, i.e. this is not the result index\n    as defined by the ODS definition of the operation.\n\n    Example:\n\n    ```mlir\n    // Extract a result:\n    %operation = pdl.operation ...\n    %pdl_result = pdl.result 1 of %operation\n\n    // Imagine the following IR being matched:\n    %result_0, %result_1 = foo.op ...\n\n    // If the example pattern snippet above were matching against `foo.op` in\n    // the IR snippet, `%pdl_result` would correspond to `%result_1`.\n    ```",
+    "description": "`pdl.result` operations extract result edges from an operation node within\n    a pattern or rewrite region. The provided index is zero-based, and\n    represents the concrete result to extract, i.e. this is not the result index\n    as defined by the ODS definition of the operation.\n\n    Within a matcher (`pdl.pattern`), extracting a result also constrains the\n    matched operation to have a result at the given index; if the index is out\n    of range, the match fails even if the extracted `!pdl.value` is otherwise\n    unused. Because of this constraint semantics, `pdl.result` is intentionally\n    not `Pure`, so dead-code elimination prior to lowering (such as in\n    `FrozenRewritePatternSet`) cannot erase an unused `pdl.result` and silently\n    change what the pattern matches.\n\n    Example:\n\n    ```mlir\n    // Extract a result:\n    %operation = pdl.operation ...\n    %pdl_result = pdl.result 1 of %operation\n\n    // Imagine the following IR being matched:\n    %result_0, %result_1 = foo.op ...\n\n    // If the example pattern snippet above were matching against `foo.op` in\n    // the IR snippet, `%pdl_result` would correspond to `%result_1`.\n    ```",
     "operands": [
       { "name": "parent", "type": "PDL_Operation" }
     ],
@@ -43107,7 +43140,7 @@
   {
     "name": "pdl.results",
     "summary": "Extract a result group from an operation",
-    "description": "`pdl.results` operations extract a result group from an operation within a\n    pattern or rewrite region. If an index is provided, this operation extracts\n    a result group as defined by the ODS definition of the operation. In this\n    case the result of this operation may be either a single `pdl.value` or\n    a `pdl.range<value>`, depending on the constraint of the result in ODS. If\n    no index is provided, this operation extracts the full result range of the\n    operation.\n\n    Example:\n\n    ```mlir\n    // Extract all of the results of an operation:\n    %operation = pdl.operation ...\n    %results = pdl.results of %operation\n\n    // Extract the results in the first result group of an operation, which is\n    // variadic:\n    %operation = pdl.operation ...\n    %results = pdl.results 0 of %operation -> !pdl.range<value>\n\n    // Extract the results in the second result group of an operation, which is\n    // not variadic:\n    %operation = pdl.operation ...\n    %results = pdl.results 1 of %operation -> !pdl.value\n    ```",
+    "description": "`pdl.results` operations extract a result group from an operation within a\n    pattern or rewrite region. If an index is provided, this operation extracts\n    a result group as defined by the ODS definition of the operation. In this\n    case the result of this operation may be either a single `pdl.value` or\n    a `pdl.range<value>`, depending on the constraint of the result in ODS. If\n    no index is provided, this operation extracts the full result range of the\n    operation.\n\n    Within a matcher (`pdl.pattern`), when an index is provided, extracting a\n    result group also constrains the matched operation to have that result group\n    (and, for a single `!pdl.value` result type, for the group to contain a\n    single value); if the index is out of range, the match fails even if the\n    extracted handle is otherwise unused. Because of this constraint semantics,\n    `pdl.results` is intentionally not `Pure`, so dead-code elimination prior to\n    lowering (such as in `FrozenRewritePatternSet`) cannot erase an unused\n    `pdl.results` and silently change what the pattern matches.\n\n    Example:\n\n    ```mlir\n    // Extract all of the results of an operation:\n    %operation = pdl.operation ...\n    %results = pdl.results of %operation\n\n    // Extract the results in the first result group of an operation, which is\n    // variadic:\n    %operation = pdl.operation ...\n    %results = pdl.results 0 of %operation -> !pdl.range<value>\n\n    // Extract the results in the second result group of an operation, which is\n    // not variadic:\n    %operation = pdl.operation ...\n    %results = pdl.results 1 of %operation -> !pdl.value\n    ```",
     "operands": [
       { "name": "parent", "type": "PDL_Operation" }
     ],
@@ -44070,7 +44103,7 @@
   },
   {
     "name": "rocdl.cluster.load.async.to.lds.b128",
-    "description": "Broadcasts memory load ofbits of data for a cluster of workgroups.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Cluster broadcastbitsVal-bit load to LDS.\n      rocdl.cluster.load.async.to.lds.b128%src, %dst, 0, 0, %mask : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Broadcasts memory load of128bits of data for a cluster of workgroups.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Cluster broadcast128-bit load to LDS.\n      rocdl.cluster.load.async.to.lds.b128%src, %dst, 0, 0, %mask : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" },
@@ -44087,7 +44120,7 @@
   },
   {
     "name": "rocdl.cluster.load.async.to.lds.b32",
-    "description": "Broadcasts memory load ofbits of data for a cluster of workgroups.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Cluster broadcastbitsVal-bit load to LDS.\n      rocdl.cluster.load.async.to.lds.b32%src, %dst, 0, 0, %mask : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Broadcasts memory load of32bits of data for a cluster of workgroups.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Cluster broadcast32-bit load to LDS.\n      rocdl.cluster.load.async.to.lds.b32%src, %dst, 0, 0, %mask : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" },
@@ -44104,7 +44137,7 @@
   },
   {
     "name": "rocdl.cluster.load.async.to.lds.b64",
-    "description": "Broadcasts memory load ofbits of data for a cluster of workgroups.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Cluster broadcastbitsVal-bit load to LDS.\n      rocdl.cluster.load.async.to.lds.b64%src, %dst, 0, 0, %mask : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Broadcasts memory load of64bits of data for a cluster of workgroups.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Cluster broadcast64-bit load to LDS.\n      rocdl.cluster.load.async.to.lds.b64%src, %dst, 0, 0, %mask : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" },
@@ -44121,7 +44154,7 @@
   },
   {
     "name": "rocdl.cluster.load.async.to.lds.b8",
-    "description": "Broadcasts memory load ofbits of data for a cluster of workgroups.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Cluster broadcastbitsVal-bit load to LDS.\n      rocdl.cluster.load.async.to.lds.b8%src, %dst, 0, 0, %mask : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Broadcasts memory load of8bits of data for a cluster of workgroups.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Cluster broadcast8-bit load to LDS.\n      rocdl.cluster.load.async.to.lds.b8%src, %dst, 0, 0, %mask : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" },
@@ -44135,6 +44168,60 @@
       { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
     ],
     "assemblyFormat": "$globalPtr `,`  $ldsPtr `,` $offset `,`\n      custom<CachePolicy>($cpol) `,` $mask\n      prop-dict attr-dict `:` qualified(type($globalPtr)) `,` qualified(type($ldsPtr))"
+  },
+  {
+    "name": "rocdl.cluster.load.b128",
+    "description": "Loads128bits of data per lane from global\n      memory and broadcasts them to the workgroups of a cluster selected by\n      `mask`.\n\n      Example:\n      ```mlir\n      // Cluster broadcast128-bit load.\n      %0 = rocdl.cluster.load.b128%ptr, 0, %mask : !llvm.ptr<1> ->vector<4xi32>```",
+    "operands": [
+      { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
+      { "name": "mask", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_ConcreteVector<I32, 4>" }
+    ],
+    "attributes": [
+      { "name": "cpol", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_Gfx12NonAtomicCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "assemblyFormat": "$globalPtr `,` custom<CachePolicy>($cpol) `,` $mask\n      prop-dict attr-dict `:` qualified(type($globalPtr)) `->` type($res)"
+  },
+  {
+    "name": "rocdl.cluster.load.b32",
+    "description": "Loads32bits of data per lane from global\n      memory and broadcasts them to the workgroups of a cluster selected by\n      `mask`.\n\n      Example:\n      ```mlir\n      // Cluster broadcast32-bit load.\n      %0 = rocdl.cluster.load.b32%ptr, 0, %mask : !llvm.ptr<1> ->i32```",
+    "operands": [
+      { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
+      { "name": "mask", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "I32" }
+    ],
+    "attributes": [
+      { "name": "cpol", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_Gfx12NonAtomicCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "assemblyFormat": "$globalPtr `,` custom<CachePolicy>($cpol) `,` $mask\n      prop-dict attr-dict `:` qualified(type($globalPtr)) `->` type($res)"
+  },
+  {
+    "name": "rocdl.cluster.load.b64",
+    "description": "Loads64bits of data per lane from global\n      memory and broadcasts them to the workgroups of a cluster selected by\n      `mask`.\n\n      Example:\n      ```mlir\n      // Cluster broadcast64-bit load.\n      %0 = rocdl.cluster.load.b64%ptr, 0, %mask : !llvm.ptr<1> ->vector<2xi32>```",
+    "operands": [
+      { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
+      { "name": "mask", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_ConcreteVector<I32, 2>" }
+    ],
+    "attributes": [
+      { "name": "cpol", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_Gfx12NonAtomicCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "assemblyFormat": "$globalPtr `,` custom<CachePolicy>($cpol) `,` $mask\n      prop-dict attr-dict `:` qualified(type($globalPtr)) `->` type($res)"
   },
   {
     "name": "rocdl.cluster.workgroup.id.x",
@@ -45801,7 +45888,7 @@
   },
   {
     "name": "rocdl.ds_bpermute",
-    "description": "Perform a backward permute (pull) operation across lanes using DS/LDS permute hardware.\n\n    Each lane reads the value of `src` from the lane whose byte address is\n    given by `index` (i.e. lane id = `index / 4`).\n\n    This is “backward” (pull) in contrast to `ds_permute_b32`, which is\n    “forward” (push/scatter).\n\n    Example:\n    ```mlir\n    // Backward permute across lanes (pull from selected lane).\n    %0 = rocdl.ds_bpermute %index, %src : (i32, i32) -> i32\n    ```",
+    "description": "Perform a backward permute (pull) operation across lanes using DS/LDS permute hardware.\n\n    Each lane reads the value of `src` from the lane whose byte address is\n    given by `index` (i.e. lane id = `index / 4`).\n\n    This is “backward” (pull) in contrast to `rocdl.ds_permute`, which is\n    “forward” (push/scatter).\n\n    On targets without wave-wide permutes (gfx10, gfx11 and gfx13), a wave64\n    permute only moves values within each 32-lane half of the wave, so\n    `index / 4` selects a lane in the same half.\n\n    Example:\n    ```mlir\n    // Backward permute across lanes (pull from selected lane).\n    %0 = rocdl.ds_bpermute %index, %src : (i32, i32) -> i32\n    ```",
     "operands": [
       { "name": "index", "type": "I32" },
       { "name": "src", "type": "I32" }
@@ -45813,7 +45900,7 @@
   },
   {
     "name": "rocdl.ds_permute",
-    "description": "Perform a forward permute (scatter) across lanes.\n\n    Each active lane sends its `src` value to the destination lane\n    selected by `index`, which is expressed in bytes (4 bytes per lane).\n    In contrast, `rocdl.ds_bpermute` reads from the selected lane.\n\n    Example:\n    ```mlir\n    // Scatter each lane's value to the lane selected by %index.\n    %0 = rocdl.ds_permute %index, %src : (i32, i32) -> i32\n    ```",
+    "description": "Perform a forward permute (push/scatter) across lanes using DS/LDS permute hardware.\n\n    Each active lane writes its `src` value to the lane whose byte address is\n    given by `index` (i.e. lane id = `index / 4`). This is the forward\n    counterpart of `rocdl.ds_bpermute`, which takes `index` in the same\n    byte-address form but reads `src` from the selected lane instead.\n\n    On targets without wave-wide permutes (gfx10, gfx11 and gfx13), a wave64\n    permute only moves values within each 32-lane half of the wave, so\n    `index / 4` selects a lane in the same half.\n\n    Example:\n    ```mlir\n    // Push each lane's value to the lane at byte address %index.\n    %0 = rocdl.ds_permute %index, %src : (i32, i32) -> i32\n    ```",
     "operands": [
       { "name": "index", "type": "I32" },
       { "name": "src", "type": "I32" }
@@ -46124,7 +46211,7 @@
   },
   {
     "name": "rocdl.global.load.async.to.lds.b128",
-    "description": "Asynchronously loadsbits of data from a global memory pointer\n      to a Local Data Share (LDS) pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // AsyncbitsVal-bit load from global to LDS.\n      rocdl.global.load.async.to.lds.b128%src, %dst, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Asynchronously loads128bits of data from a global memory pointer\n      to a Local Data Share (LDS) pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Async128-bit load from global to LDS.\n      rocdl.global.load.async.to.lds.b128%src, %dst, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" }
@@ -46140,7 +46227,7 @@
   },
   {
     "name": "rocdl.global.load.async.to.lds.b32",
-    "description": "Asynchronously loadsbits of data from a global memory pointer\n      to a Local Data Share (LDS) pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // AsyncbitsVal-bit load from global to LDS.\n      rocdl.global.load.async.to.lds.b32%src, %dst, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Asynchronously loads32bits of data from a global memory pointer\n      to a Local Data Share (LDS) pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Async32-bit load from global to LDS.\n      rocdl.global.load.async.to.lds.b32%src, %dst, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" }
@@ -46156,7 +46243,7 @@
   },
   {
     "name": "rocdl.global.load.async.to.lds.b64",
-    "description": "Asynchronously loadsbits of data from a global memory pointer\n      to a Local Data Share (LDS) pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // AsyncbitsVal-bit load from global to LDS.\n      rocdl.global.load.async.to.lds.b64%src, %dst, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Asynchronously loads64bits of data from a global memory pointer\n      to a Local Data Share (LDS) pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Async64-bit load from global to LDS.\n      rocdl.global.load.async.to.lds.b64%src, %dst, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" }
@@ -46172,7 +46259,7 @@
   },
   {
     "name": "rocdl.global.load.async.to.lds.b8",
-    "description": "Asynchronously loadsbits of data from a global memory pointer\n      to a Local Data Share (LDS) pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // AsyncbitsVal-bit load from global to LDS.\n      rocdl.global.load.async.to.lds.b8%src, %dst, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Asynchronously loads8bits of data from a global memory pointer\n      to a Local Data Share (LDS) pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Async8-bit load from global to LDS.\n      rocdl.global.load.async.to.lds.b8%src, %dst, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" }
@@ -46286,7 +46373,7 @@
   },
   {
     "name": "rocdl.global.store.async.from.lds.b128",
-    "description": "Asynchronously storesbits of data from a Local Data Share (LDS)\n      pointer to a global memory pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // AsyncbitsVal-bit store from LDS to global.\n      rocdl.global.store.async.from.lds.b128%dst, %src, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Asynchronously stores128bits of data from a Local Data Share (LDS)\n      pointer to a global memory pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Async128-bit store from LDS to global.\n      rocdl.global.store.async.from.lds.b128%dst, %src, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" }
@@ -46302,7 +46389,7 @@
   },
   {
     "name": "rocdl.global.store.async.from.lds.b32",
-    "description": "Asynchronously storesbits of data from a Local Data Share (LDS)\n      pointer to a global memory pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // AsyncbitsVal-bit store from LDS to global.\n      rocdl.global.store.async.from.lds.b32%dst, %src, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Asynchronously stores32bits of data from a Local Data Share (LDS)\n      pointer to a global memory pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Async32-bit store from LDS to global.\n      rocdl.global.store.async.from.lds.b32%dst, %src, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" }
@@ -46318,7 +46405,7 @@
   },
   {
     "name": "rocdl.global.store.async.from.lds.b64",
-    "description": "Asynchronously storesbits of data from a Local Data Share (LDS)\n      pointer to a global memory pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // AsyncbitsVal-bit store from LDS to global.\n      rocdl.global.store.async.from.lds.b64%dst, %src, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Asynchronously stores64bits of data from a Local Data Share (LDS)\n      pointer to a global memory pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Async64-bit store from LDS to global.\n      rocdl.global.store.async.from.lds.b64%dst, %src, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" }
@@ -46334,7 +46421,7 @@
   },
   {
     "name": "rocdl.global.store.async.from.lds.b8",
-    "description": "Asynchronously storesbits of data from a Local Data Share (LDS)\n      pointer to a global memory pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // AsyncbitsVal-bit store from LDS to global.\n      rocdl.global.store.async.from.lds.b8%dst, %src, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
+    "description": "Asynchronously stores8bits of data from a Local Data Share (LDS)\n      pointer to a global memory pointer.\n\n      Available on gfx1250+.\n\n      Example:\n      ```mlir\n      // Async8-bit store from LDS to global.\n      rocdl.global.store.async.from.lds.b8%dst, %src, 0, 0 : !llvm.ptr<1>, !llvm.ptr<3>\n      ```",
     "operands": [
       { "name": "globalPtr", "type": "ROCDLGlobalBuffer" },
       { "name": "ldsPtr", "type": "ROCDLBufferLDS" }
@@ -47338,6 +47425,19 @@
     "assemblyFormat": "$a `,` $b `,` $c `,` enum($cbsz) `,` enum($blgp) `,` $opselA `,`\n    $scaleA `,` $opselB `,` $scaleB attr-dict `:`\n    functional-type(operands, $res)"
   },
   {
+    "name": "rocdl.perm",
+    "description": "Select bytes from `src0` and `src1` using `v_perm_b32`. Each byte of\n    `selector` picks one byte of the result: values 0-3 select a byte of\n    `src1`, values 4-7 select a byte of `src0`, and larger values produce\n    constants or sign bits.\n\n    Example:\n    ```mlir\n    // Select 4 of the 8 bytes of %a and %b according to %sel.\n    %0 = rocdl.perm %a, %b, %sel : i32\n    ```",
+    "operands": [
+      { "name": "src0", "type": "I32" },
+      { "name": "src1", "type": "I32" },
+      { "name": "selector", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "I32" }
+    ],
+    "assemblyFormat": "$src0 `,` $src1 `,` $selector attr-dict `:` type($res)"
+  },
+  {
     "name": "rocdl.permlane16.swap",
     "description": "Performs a `permlane16.swap` operation with the given operands, applying the\n    permutation specified by $fi to the provided inputs.\n\n    Example:\n    ```mlir\n    // Swap lanes between groups of 16 threads.\n    %res = rocdl.permlane16.swap %src, %src, 0, -1 : (i32, i32) -> !llvm.struct<(i32, i32)>\n    ```",
     "operands": [
@@ -47567,16 +47667,81 @@
     "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) attr-dict `:` type($vdata)"
   },
   {
-    "name": "rocdl.raw.ptr.buffer.atomic.cmpswap",
+    "name": "rocdl.raw.ptr.atomic.buffer.load",
+    "description": "Atomically loads a value from byte offset `offset + soffset` in the buffer\n    described by `rsrc`. Unlike `rocdl.raw.ptr.buffer.load`, the load is\n    atomic and may synchronize with other threads, so `rsrc` is modeled as both\n    read and written, matching the LLVM intrinsic. `aux` is the cache policy,\n    with the same encoding as `rocdl.raw.ptr.buffer.load`.\n\n    Example:\n    ```mlir\n    %0 = rocdl.raw.ptr.atomic.buffer.load %rsrc, %offset, %soffset, 0 : i32\n    ```",
     "operands": [
-      { "name": "src", "type": "LLVM_Type" },
-      { "name": "cmp", "type": "LLVM_Type" },
       { "name": "rsrc", "type": "ROCDLBufferRsrc" },
       { "name": "offset", "type": "I32" },
       { "name": "soffset", "type": "I32" }
     ],
     "results": [
       { "name": "res", "type": "LLVM_Type" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_NonAtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "assemblyFormat": "$rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($res)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.add",
+    "description": "Atomically applies `add` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.add%vdata, %rsrc, %offset, %soffset, 0 :i32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicIntType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.and",
+    "description": "Atomically applies `and` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.and%vdata, %rsrc, %offset, %soffset, 0 :i32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicIntType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.cmpswap",
+    "operands": [
+      { "name": "src", "type": "ROCDL_BufferAtomicIntType" },
+      { "name": "cmp", "type": "ROCDL_BufferAtomicIntType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
     ],
     "attributes": [
       { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
@@ -47590,15 +47755,62 @@
     "assemblyFormat": "$src `,` $cmp `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($res)"
   },
   {
-    "name": "rocdl.raw.ptr.buffer.atomic.fadd",
+    "name": "rocdl.raw.ptr.buffer.atomic.cond.sub.u32",
+    "description": "Atomically applies `cond.sub.u32` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.cond.sub.u32%vdata, %rsrc, %offset, %soffset, 0 :i32```",
     "operands": [
-      { "name": "vdata", "type": "LLVM_Type" },
+      { "name": "vdata", "type": "I32" },
       { "name": "rsrc", "type": "ROCDLBufferRsrc" },
       { "name": "offset", "type": "I32" },
       { "name": "soffset", "type": "I32" }
     ],
     "results": [
-      { "name": "res", "type": "LLVM_Type" }
+      { "name": "res", "type": "I32" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.dec",
+    "description": "Atomically applies `dec` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.dec%vdata, %rsrc, %offset, %soffset, 0 :i32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicIntType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.fadd",
+    "description": "Atomically applies `fadd` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.fadd%vdata, %rsrc, %offset, %soffset, 0 :f32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicFaddType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicFaddType" }
     ],
     "attributes": [
       { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
@@ -47613,14 +47825,84 @@
   },
   {
     "name": "rocdl.raw.ptr.buffer.atomic.fmax",
+    "description": "Atomically applies `fmax` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.fmax%vdata, %rsrc, %offset, %soffset, 0 :f32```",
     "operands": [
-      { "name": "vdata", "type": "LLVM_Type" },
+      { "name": "vdata", "type": "ROCDL_BufferAtomicFMinMaxType" },
       { "name": "rsrc", "type": "ROCDLBufferRsrc" },
       { "name": "offset", "type": "I32" },
       { "name": "soffset", "type": "I32" }
     ],
     "results": [
-      { "name": "res", "type": "LLVM_Type" }
+      { "name": "res", "type": "ROCDL_BufferAtomicFMinMaxType" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.fmin",
+    "description": "Atomically applies `fmin` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.fmin%vdata, %rsrc, %offset, %soffset, 0 :f32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicFMinMaxType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicFMinMaxType" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.inc",
+    "description": "Atomically applies `inc` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.inc%vdata, %rsrc, %offset, %soffset, 0 :i32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicIntType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.or",
+    "description": "Atomically applies `or` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.or%vdata, %rsrc, %offset, %soffset, 0 :i32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicIntType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
     ],
     "attributes": [
       { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
@@ -47635,14 +47917,130 @@
   },
   {
     "name": "rocdl.raw.ptr.buffer.atomic.smax",
+    "description": "Atomically applies `smax` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.smax%vdata, %rsrc, %offset, %soffset, 0 :i32```",
     "operands": [
-      { "name": "vdata", "type": "LLVM_Type" },
+      { "name": "vdata", "type": "ROCDL_BufferAtomicIntType" },
       { "name": "rsrc", "type": "ROCDLBufferRsrc" },
       { "name": "offset", "type": "I32" },
       { "name": "soffset", "type": "I32" }
     ],
     "results": [
-      { "name": "res", "type": "LLVM_Type" }
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.smin",
+    "description": "Atomically applies `smin` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.smin%vdata, %rsrc, %offset, %soffset, 0 :i32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicIntType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.sub",
+    "description": "Atomically applies `sub` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.sub%vdata, %rsrc, %offset, %soffset, 0 :i32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicIntType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.sub.clamp.u32",
+    "description": "Atomically applies `sub.clamp.u32` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.sub.clamp.u32%vdata, %rsrc, %offset, %soffset, 0 :i32```",
+    "operands": [
+      { "name": "vdata", "type": "I32" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "I32" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.swap",
+    "description": "Atomically applies `swap` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.swap%vdata, %rsrc, %offset, %soffset, 0 :i32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicSwapType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicSwapType" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.umax",
+    "description": "Atomically applies `umax` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.umax%vdata, %rsrc, %offset, %soffset, 0 :i32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicIntType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
     ],
     "attributes": [
       { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
@@ -47657,14 +48055,38 @@
   },
   {
     "name": "rocdl.raw.ptr.buffer.atomic.umin",
+    "description": "Atomically applies `umin` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.umin%vdata, %rsrc, %offset, %soffset, 0 :i32```",
     "operands": [
-      { "name": "vdata", "type": "LLVM_Type" },
+      { "name": "vdata", "type": "ROCDL_BufferAtomicIntType" },
       { "name": "rsrc", "type": "ROCDLBufferRsrc" },
       { "name": "offset", "type": "I32" },
       { "name": "soffset", "type": "I32" }
     ],
     "results": [
-      { "name": "res", "type": "LLVM_Type" }
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
+    ],
+    "attributes": [
+      { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
+      { "name": "alias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "noalias_scopes", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_AliasScopeAttr>>" },
+      { "name": "tbaa", "type": "OptionalAttr<TypedArrayAttrBase<LLVM_TBAATagAttr>>" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['res', 'vdata']>" }
+    ],
+    "assemblyFormat": "$vdata `,` $rsrc `,` $offset `,` $soffset `,` custom<CachePolicy>($aux) prop-dict attr-dict `:` type($vdata)"
+  },
+  {
+    "name": "rocdl.raw.ptr.buffer.atomic.xor",
+    "description": "Atomically applies `xor` with `vdata` to the value at byte offset\n    `offset + soffset` in the buffer described by `rsrc`, and returns the\n    value that was in memory before the operation. `aux` is the atomic cache\n    policy.\n\n    Example:\n    ```mlir\n    %old = rocdl.raw.ptr.buffer.atomic.xor%vdata, %rsrc, %offset, %soffset, 0 :i32```",
+    "operands": [
+      { "name": "vdata", "type": "ROCDL_BufferAtomicIntType" },
+      { "name": "rsrc", "type": "ROCDLBufferRsrc" },
+      { "name": "offset", "type": "I32" },
+      { "name": "soffset", "type": "I32" }
+    ],
+    "results": [
+      { "name": "res", "type": "ROCDL_BufferAtomicIntType" }
     ],
     "attributes": [
       { "name": "aux", "type": "ROCDL_DefaultCachePolicyAttr<ROCDL_AtomicBufferCachePolicyCompatAttr>" },
@@ -47895,6 +48317,25 @@
     "assemblyFormat": "$ptr attr-dict `:` qualified(type($ptr)) `->` type($res)"
   },
   {
+    "name": "rocdl.s.getreg",
+    "description": "Read a hardware register. `hwreg` encodes the register ID, bit offset and\n    bit width as in the `s_getreg_b32` instruction. The available registers\n    and their encodings differ per subtarget.\n\n    Example:\n    ```mlir\n    // Read bits [3:0] of hardware register 4.\n    %0 = rocdl.s.getreg 6148 : i32\n    ```",
+    "results": [
+      { "name": "res", "type": "I32" }
+    ],
+    "attributes": [
+      { "name": "hwreg", "type": "ConfinedAttr<I32Attr, [IntMinValue<0>, IntMaxValue<65535>]>" }
+    ],
+    "assemblyFormat": "$hwreg attr-dict `:` type($res)"
+  },
+  {
+    "name": "rocdl.s.memrealtime",
+    "description": "Read the 64-bit real-time counter using `s_memrealtime`. The counter runs\n    at a constant frequency, independent of the shader clock. `s_memrealtime`\n    is only available on gfx8 through gfx10; gfx11 and later read the counter\n    with `rocdl.s.sendmsg.rtn get_realtime`.\n\n    Example:\n    ```mlir\n    %0 = rocdl.s.memrealtime : i64\n    ```",
+    "results": [
+      { "name": "res", "type": "I64" }
+    ],
+    "assemblyFormat": "attr-dict `:` type($res)"
+  },
+  {
     "name": "rocdl.s.nop",
     "description": "Insert a number of NOP cycles.\n\n    Example:\n    ```mlir\n    // Insert a no-op.\n    rocdl.s.nop 0\n    ```",
     "attributes": [
@@ -47903,12 +48344,34 @@
     "assemblyFormat": "attr-dict $count"
   },
   {
+    "name": "rocdl.s.sendmsg.rtn",
+    "description": "Send a message that returns a value, such as the real-time clock or a\n    hardware ID, using `s_sendmsg_rtn`. The result is `i32` or `i64`,\n    depending on the message.\n\n    `s_sendmsg_rtn` was introduced in gfx11. `get_se_aid_id` requires gfx12,\n    and `get_cluster_barrier_state` and `save_wave_has_tdm` require gfx1250.\n\n    Example:\n    ```mlir\n    // Read the real-time clock.\n    %0 = rocdl.s.sendmsg.rtn get_realtime : i64\n    ```",
+    "results": [
+      { "name": "res", "type": "AnyTypeOf<[I32, I64]>" }
+    ],
+    "attributes": [
+      { "name": "msg", "type": "ROCDL_SendMsgRtnIdAttr{get_doorbell|get_ddid|get_tma|get_realtime|save_wave|get_tba|get_tba_to_pc|get_se_aid_id|get_cluster_barrier_state|save_wave_has_tdm}" }
+    ],
+    "assemblyFormat": "enum($msg) attr-dict `:` type($res)"
+  },
+  {
     "name": "rocdl.s.setprio",
     "description": "Set the wavefront scheduling priority.\n\n    Example:\n    ```mlir\n    // Set priority to 0.\n    rocdl.s.setprio 0\n    ```",
     "attributes": [
       { "name": "priority", "type": "I16Attr" }
     ],
     "assemblyFormat": "$priority attr-dict"
+  },
+  {
+    "name": "rocdl.s.setreg",
+    "description": "Write `value` to a hardware register. `hwreg` encodes the register ID, bit\n    offset and bit width as in the `s_setreg_b32` instruction. The available\n    registers and their encodings differ per subtarget. `value` must be\n    uniform across the wave, since `s_setreg_b32` takes a scalar register.\n\n    This can change floating-point environment properties, such as the\n    rounding mode, which are unsafe to change in functions that are not\n    `strictfp`.\n\n    Example:\n    ```mlir\n    // Write bits [3:0] of hardware register 1 (the MODE register).\n    rocdl.s.setreg 6145, %value\n    ```",
+    "operands": [
+      { "name": "value", "type": "I32" }
+    ],
+    "attributes": [
+      { "name": "hwreg", "type": "ConfinedAttr<I32Attr, [IntMinValue<0>, IntMaxValue<65535>]>" }
+    ],
+    "assemblyFormat": "$hwreg `,` $value attr-dict"
   },
   {
     "name": "rocdl.s.sleep",
@@ -48653,11 +49116,11 @@
     "operands": [
       { "name": "a", "type": "LLVM_ScalarOrVectorOf<BF16>" },
       { "name": "b", "type": "LLVM_ScalarOrVectorOf<BF16>" },
-      { "name": "c", "type": "LLVM_ScalarOrVectorOf<BF16>" },
+      { "name": "c", "type": "LLVM_ScalarOrVectorOf<F32>" },
       { "name": "index", "type": "I32" }
     ],
     "results": [
-      { "name": "res", "type": "LLVM_ScalarOrVectorOf<BF16>" }
+      { "name": "res", "type": "LLVM_ScalarOrVectorOf<F32>" }
     ],
     "attributes": [
       { "name": "signA", "type": "DefaultValuedAttr<I1Attr, 0>" },
@@ -49228,6 +49691,22 @@
     "assemblyFormat": "$a `,` $b `,` $c prop-dict attr-dict `:` functional-type(operands, $res)"
   },
   {
+    "name": "rocdl.wmma.bf16.16x16x16.bf16.tied",
+    "description": "Wave Matrix Multiply-Accumulate (WMMA) with output operand selection, with\n    the result tied to the accumulator `c`. The product is written to the\n    16-bit halves of the result registers selected by `opsel`, and the other\n    halves are preserved from `c`. In the untied op, they are undefined.\n\n    Example:\n    ```mlir\n    %r = rocdl.wmma.bf16.16x16x16.bf16.tied%a, %b, %c <{opsel = true}> :\n      (vector<16xi16>,vector<16xi16>,vecType) ->vecType```",
+    "operands": [
+      { "name": "a", "type": "LLVM_ScalarOrVectorOf<AnyInteger>" },
+      { "name": "b", "type": "LLVM_ScalarOrVectorOf<AnyInteger>" },
+      { "name": "c", "type": "LLVM_ScalarOrVectorOf<AnyInteger>" }
+    ],
+    "results": [
+      { "name": "res", "type": "LLVM_ScalarOrVectorOf<AnyInteger>" }
+    ],
+    "attributes": [
+      { "name": "opsel", "type": "DefaultValuedAttr<I1Attr, 0>" }
+    ],
+    "assemblyFormat": "$a `,` $b `,` $c prop-dict attr-dict `:` functional-type(operands, $res)"
+  },
+  {
     "name": "rocdl.wmma.bf16.16x16x32.bf16",
     "description": "Wave Matrix Multiply-Accumulate (WMMA) with modC and reuse controls.\n\n    Example:\n    ```mlir\n    // WMMA f32 with fp8 inputs and modC/reuse controls.\n    %r = rocdl.wmma.f32.16x16x64.fp8_fp8 %a, %b, %c, modC = none :\n      (vector<16xi32>, vector<16xi32>, vector<8xf32>) -> vector<8xf32>\n    ```",
     "operands": [
@@ -49338,6 +49817,22 @@
   {
     "name": "rocdl.wmma.f16.16x16x16.f16",
     "description": "Wave Matrix Multiply-Accumulate (WMMA) with output operand selection.\n\n    Example:\n    ```mlir\n    // WMMA f16 with opsel control.\n    %r = rocdl.wmma.f16.16x16x16.f16 %a, %b, %c :\n      (vector<16xf16>, vector<16xf16>, vector<16xf16>) -> vector<16xf16>\n    ```",
+    "operands": [
+      { "name": "a", "type": "LLVM_ScalarOrVectorOf<F16>" },
+      { "name": "b", "type": "LLVM_ScalarOrVectorOf<F16>" },
+      { "name": "c", "type": "LLVM_ScalarOrVectorOf<F16>" }
+    ],
+    "results": [
+      { "name": "res", "type": "LLVM_ScalarOrVectorOf<F16>" }
+    ],
+    "attributes": [
+      { "name": "opsel", "type": "DefaultValuedAttr<I1Attr, 0>" }
+    ],
+    "assemblyFormat": "$a `,` $b `,` $c prop-dict attr-dict `:` functional-type(operands, $res)"
+  },
+  {
+    "name": "rocdl.wmma.f16.16x16x16.f16.tied",
+    "description": "Wave Matrix Multiply-Accumulate (WMMA) with output operand selection, with\n    the result tied to the accumulator `c`. The product is written to the\n    16-bit halves of the result registers selected by `opsel`, and the other\n    halves are preserved from `c`. In the untied op, they are undefined.\n\n    Example:\n    ```mlir\n    %r = rocdl.wmma.f16.16x16x16.f16.tied%a, %b, %c <{opsel = true}> :\n      (vector<16xf16>,vector<16xf16>,vecType) ->vecType```",
     "operands": [
       { "name": "a", "type": "LLVM_ScalarOrVectorOf<F16>" },
       { "name": "b", "type": "LLVM_ScalarOrVectorOf<F16>" },
@@ -54084,9 +54579,43 @@
     "hasCustomAssemblyFormat": true
   },
   {
+    "name": "spirv.CL.fmax_common",
+    "summary": "Return maximum of two finite floating-point operands",
+    "description": "Returns y if x < y, otherwise it returns x. If x or y are infinite or NaN,\n    the resulting values are poison.\n\n    Result Type, x and y must be floating-point or vector(2,3,4,8,16) of\n    floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.fmax_common %0, %1 : f32\n    %3 = spirv.CL.fmax_common %0, %1 : vector<3xf16>\n    ```",
+    "operands": [
+      { "name": "lhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" },
+      { "name": "rhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "operands attr-dict `:` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
     "name": "spirv.CL.fmin",
     "summary": "Return minimum of two floating-point operands",
     "description": "Returns y if y < x, otherwise it returns x. If one argument is a NaN, Fmin returns the other argument.\n    If both arguments are NaNs, Fmin returns a NaN.\n\n    Result Type,x and y must be floating-point or vector(2,3,4,8,16) of floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.fmin %0, %1 : f32\n    %3 = spirv.CL.fmin %0, %1 : vector<3xf16>\n    ```",
+    "operands": [
+      { "name": "lhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" },
+      { "name": "rhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "operands attr-dict `:` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.fmin_common",
+    "summary": "Return minimum of two finite floating-point operands",
+    "description": "Returns y if y < x, otherwise it returns x. If x or y are infinite or NaN,\n    the resulting values are poison.\n\n    Result Type, x and y must be floating-point or vector(2,3,4,8,16) of\n    floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.fmin_common %0, %1 : f32\n    %3 = spirv.CL.fmin_common %0, %1 : vector<3xf16>\n    ```",
     "operands": [
       { "name": "lhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" },
       { "name": "rhs", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float>" }
@@ -54297,6 +54826,118 @@
       { "type": "SameOperandsAndResultType" }
     ],
     "assemblyFormat": "operands attr-dict `:` type($result)",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.native_cos",
+    "summary": "Compute cosine of x radians over an implementation-defined range.",
+    "description": "The maximum error is implementation-defined.\n\n    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of\n    32-bit floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.native_cos %0 : f32\n    %3 = spirv.CL.native_cos %1 : vector<4xf32>\n    ```",
+    "operands": [
+      { "name": "operand", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "$operand `:` type($operand) attr-dict",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.native_exp",
+    "summary": "Compute the base-e exponential of x over an implementation-defined range.",
+    "description": "The maximum error is implementation-defined.\n\n    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of\n    32-bit floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.native_exp %0 : f32\n    %3 = spirv.CL.native_exp %1 : vector<4xf32>\n    ```",
+    "operands": [
+      { "name": "operand", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "$operand `:` type($operand) attr-dict",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.native_exp2",
+    "summary": "Compute the base-2 exponential of x over an implementation-defined range.",
+    "description": "The maximum error is implementation-defined.\n\n    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of\n    32-bit floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.native_exp2 %0 : f32\n    %3 = spirv.CL.native_exp2 %1 : vector<4xf32>\n    ```",
+    "operands": [
+      { "name": "operand", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "$operand `:` type($operand) attr-dict",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.native_log",
+    "summary": "Compute natural logarithm of x over an implementation-defined range.",
+    "description": "The maximum error is implementation-defined.\n\n    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of\n    32-bit floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.native_log %0 : f32\n    %3 = spirv.CL.native_log %1 : vector<4xf32>\n    ```",
+    "operands": [
+      { "name": "operand", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "$operand `:` type($operand) attr-dict",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.native_log10",
+    "summary": "Compute a base 10 logarithm of x over an implementation-defined range.",
+    "description": "The maximum error is implementation-defined.\n\n    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of\n    32-bit floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.native_log10 %0 : f32\n    %3 = spirv.CL.native_log10 %1 : vector<4xf32>\n    ```",
+    "operands": [
+      { "name": "operand", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "$operand `:` type($operand) attr-dict",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.native_log2",
+    "summary": "Compute a base 2 logarithm of x over an implementation-defined range.",
+    "description": "The maximum error is implementation-defined.\n\n    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of\n    32-bit floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.native_log2 %0 : f32\n    %3 = spirv.CL.native_log2 %1 : vector<4xf32>\n    ```",
+    "operands": [
+      { "name": "operand", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "$operand `:` type($operand) attr-dict",
+    "hasCustomAssemblyFormat": true
+  },
+  {
+    "name": "spirv.CL.native_sin",
+    "summary": "Compute sine of x radians over an implementation-defined range.",
+    "description": "The maximum error is implementation-defined.\n\n    Result Type and x must be 32-bit floating-point or vector(2,3,4,8,16) of\n    32-bit floating-point values.\n\n    All of the operands, including the Result Type operand, must be of the\n    same type.\n\n    #### Example:\n\n    ```mlir\n    %2 = spirv.CL.native_sin %0 : f32\n    %3 = spirv.CL.native_sin %1 : vector<4xf32>\n    ```",
+    "operands": [
+      { "name": "operand", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "results": [
+      { "name": "result", "type": "SPIRV_ScalarOrVectorOf<SPIRV_Float32>" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
+    ],
+    "assemblyFormat": "$operand `:` type($operand) attr-dict",
     "hasCustomAssemblyFormat": true
   },
   {
@@ -85124,7 +85765,7 @@
     "operands": [
       { "name": "input", "type": "TFL_TensorOf<[F32, F16, QI8, QUI8, QI16, QUI16]>" },
       { "name": "filter", "type": "TFL_TensorOf<[F32, F16, QI2, QI4, QI8, QUI8, QI16, TFL_BlockwiseQuantType]>" },
-      { "name": "bias", "type": "TFL_TensorOfOrNone<[F32, F16, QI32, QUI32]>" }
+      { "name": "bias", "type": "TFL_TensorOfOrNone<[F32, F16, QI32, QUI32, I64]>" }
     ],
     "results": [
       { "name": "output", "type": "TFL_VariadicTensorOf<[F32, F16, QI8, QUI8, QI16, QUI16]>" }
@@ -119649,7 +120290,7 @@
   {
     "name": "ttg.inline_asm",
     "summary": "Run inline assembly once per thread with explicit tensor layouts",
-    "description": "Each tensor operand is unpacked into all of its per-thread elements in\n    register order, including replicated register positions. Scalars and memory\n    descriptors contribute one operand; descriptors are passed as i32 addresses.\n    Results are packed according to their explicit types and layouts. There is\n    no elementwise broadcasting, chunking, or subword packing.\n\n    Assembly with memory descriptor operands must be impure. Descriptor accesses\n    are not modeled by the compiler. The caller must provide all synchronization\n    for them, including barriers, fences, and asynchronous completion before\n    storage reuse. Accesses must remain within the descriptor views.\n    Scalar results must be uniform and replicated tensor elements must agree.",
+    "description": "Each tensor operand is unpacked into all of its per-thread elements in\n    register order, including replicated register positions. Scalars and memory\n    descriptors contribute one operand; descriptors are passed as i32 addresses.\n    Results are packed according to their explicit types and layouts. There is\n    no elementwise broadcasting, chunking, or subword packing.\n\n    Assembly with memory descriptor operands must be impure. Each tensor\n    memory descriptor is conservatively read and written. The assembly must\n    complete its own asynchronous accesses. The caller remains responsible\n    for shared memory synchronization. Accesses must stay within the views.\n    Scalar results must be uniform and replicated tensor elements must agree.",
     "operands": [
       { "name": "args", "type": "Variadic<AnyTypeOf<[ TT_Type, TTG_MemDescType ]>>" }
     ],
@@ -120170,10 +120811,12 @@
   {
     "name": "tti.experimental_gsan_atomic_cas",
     "summary": "Lower a GSan-instrumented atomic cas",
+    "description": "Lanes whose `mask` is false run neither the check nor the compare-exchange\n    (e.g. out-of-bounds lanes of an AMD buffer CAS, which the hardware\n    suppresses); their results are undefined.",
     "operands": [
       { "name": "ptr", "type": "TT_PtrLike" },
       { "name": "cmp", "type": "TT_Type" },
-      { "name": "val", "type": "TT_Type" }
+      { "name": "val", "type": "TT_Type" },
+      { "name": "mask", "type": "Optional<TT_BoolLike>" }
     ],
     "results": [
       { "name": "result", "type": "TT_Type" }
@@ -120184,9 +120827,10 @@
     ],
     "traits": [
       { "type": "TypesMatchWith<'cmp', 'ptr', 'getPointerTypeSameShape($_self)'>" },
-      { "type": "TypesMatchWith<'val', 'ptr', 'getPointerTypeSameShape($_self)'>" }
+      { "type": "TypesMatchWith<'val', 'ptr', 'getPointerTypeSameShape($_self)'>" },
+      { "type": "TypesMatchWith<'val', 'mask', 'getI1SameShape($_self)'>" }
     ],
-    "assemblyFormat": "$sem `,` $scope `,` $ptr `,` $cmp `,` $val attr-dict `:`\n    functional-type(operands, $result)"
+    "assemblyFormat": "$sem `,` $scope `,` $ptr `,` $cmp `,` $val (`,` $mask^)? attr-dict `:`\n    functional-type(operands, $result)"
   },
   {
     "name": "tti.experimental_gsan_atomic_load",
@@ -120407,13 +121051,16 @@
   },
   {
     "name": "tti.experimental_gsan_mbarrier_wait",
-    "summary": "Acquire GSan clocks after an mbarrier wait",
-    "description": "Acquires the clocks published to the completed mbarrier phase, excluding\n    each publisher's current epoch. Global-memory handoffs that rely solely on\n    an mbarrier may therefore be conservatively reported as races.\n    This operation is internal to GSan instrumentation.",
+    "summary": "Check the completed mbarrier phase and optionally acquire GSan clocks",
+    "description": "Relaxed waits only check phase completion. Acquire waits also import\n    the clocks published to the completed mbarrier phase, excluding\n    each publisher's current epoch. Global-memory handoffs that rely solely on\n    an mbarrier may therefore be conservatively reported as races.\n    This operation is internal to GSan instrumentation.",
     "operands": [
       { "name": "scratch", "type": "TT_Ptr" },
       { "name": "barrier", "type": "TTG_MemDescType" },
       { "name": "phase", "type": "I32" },
       { "name": "pred", "type": "I1" }
+    ],
+    "attributes": [
+      { "name": "acquireClock", "type": "DefaultValuedAttr<BoolAttr, true>" }
     ],
     "assemblyFormat": "$scratch `,` $barrier `,` $phase `,` $pred attr-dict `:` type($scratch) `,`\n    qualified(type($barrier))"
   },
@@ -126802,7 +127449,7 @@
   {
     "name": "ttng.arrive_barrier",
     "summary": "perform the arrive operation on an mbarrier",
-    "description": "The `ttng.arrive_barrier` operation performs the \"arrive\" operation on an\n    mbarrier object in shared memory. The operation requires a `count` attribute\n    of at least 1 and decreases the pending arrival count of the mbarrier by\n    the specified count.\n\n    The compiler-owned `per_warp` flag selects an arrival from each of the\n    execution region's warps. The count is the total decrement per source CTA\n    and target barrier and must be divisible by the warp count. Membar\n    inserts the required warp synchronization before each warp contributes its\n    equal share to every routed target.\n\n    When `multicastCTA` is non-zero, the arrive is multicast across the cluster.\n    Each bit set in the mask identifies a CTA ID dimension to multicast\n    along. CTA IDs `a` and `b` belong to the same equivalence class iff\n    `a & ~multicastCTA == b & ~multicastCTA`; all CTAs in a class multicast to each\n    other. Multicast requires `numCTAs > 1`, `0 < multicastCTA <= numCTAs - 1`,\n    and the barrier must have the identity CGA layout `[[1], [2], ...]`. The\n    default value of `multicastCTA` is 0 (no multicast).\n\n    The operation accepts an optional predicate and `fromCTA` attribute. The\n    latter is a CTA-ID basis-selection mask: set bits are preserved and unset\n    bits are zeroed when selecting the CTA that routes the arrival to each\n    per-CTA barrier. A non-identity `fromCTA` cannot be combined with\n    multicast.\n\n    Example:\n\n    ```mlir\n    ttng.arrive_barrier %barrier, 2 : !ttg.memdesc<1xi64, #shared, #smem, mutable>\n    ttng.arrive_barrier %barrier, 1, %pred : !ttg.memdesc<1xi64, #shared, #smem, mutable>\n    ttng.arrive_barrier %barrier, 1 {multicastCTA = 1 : i32} : !ttg.memdesc<2xi64, #shared, #smem, mutable>\n    ```",
+    "description": "The `ttng.arrive_barrier` operation performs the \"arrive\" operation on an\n    mbarrier object in shared memory. The operation requires a `count` attribute\n    of at least 1 and decreases the pending arrival count of the mbarrier by\n    the specified count.\n\n    The optional `sem` selects release or relaxed ordering. The optional\n    `scope` selects CTA (default) or cluster synchronization independently\n    of the address space used for routing the arrival.\n\n    The compiler-owned `per_warp` flag selects an arrival from each of the\n    execution region's warps. The count is the total decrement per source CTA\n    and target barrier and must be divisible by the warp count. Membar\n    inserts the required warp synchronization before each warp contributes its\n    equal share to every routed target.\n\n    When `multicastCTA` is non-zero, the arrive is multicast across the cluster.\n    Each bit set in the mask identifies a CTA ID dimension to multicast\n    along. CTA IDs `a` and `b` belong to the same equivalence class iff\n    `a & ~multicastCTA == b & ~multicastCTA`; all CTAs in a class multicast to each\n    other. Multicast requires `numCTAs > 1`, `0 < multicastCTA <= numCTAs - 1`,\n    and the barrier must have the identity CGA layout `[[1], [2], ...]`. The\n    default value of `multicastCTA` is 0 (no multicast).\n\n    The operation accepts an optional predicate and `fromCTA` attribute. The\n    latter is a CTA-ID basis-selection mask: set bits are preserved and unset\n    bits are zeroed when selecting the CTA that routes the arrival to each\n    per-CTA barrier. A non-identity `fromCTA` cannot be combined with\n    multicast.\n\n    Example:\n\n    ```mlir\n    ttng.arrive_barrier %barrier, 2 : !ttg.memdesc<1xi64, #shared, #smem, mutable>\n    ttng.arrive_barrier %barrier, 1, %pred : !ttg.memdesc<1xi64, #shared, #smem, mutable>\n    ttng.arrive_barrier %barrier, 1 {multicastCTA = 1 : i32} : !ttg.memdesc<2xi64, #shared, #smem, mutable>\n    ```",
     "operands": [
       { "name": "alloc", "type": "TTG_MemDescType" },
       { "name": "pred", "type": "Optional<I1>" }
@@ -126811,9 +127458,11 @@
       { "name": "count", "type": "I32Attr" },
       { "name": "fromCTA", "type": "OptionalAttr<I32Attr>" },
       { "name": "multicastCTA", "type": "DefaultValuedOptionalAttr<I32Attr, 0>" },
-      { "name": "per_warp", "type": "UnitAttr" }
+      { "name": "per_warp", "type": "UnitAttr" },
+      { "name": "sem", "type": "OptionalAttr<TT_MemSemanticAttr{relaxed|acquire|release|acq_rel}>" },
+      { "name": "scope", "type": "OptionalAttr<TTNG_MBarrierScopeAttr{cta|cluster}>" }
     ],
-    "assemblyFormat": "$alloc `,` $count (`,` $pred^)? attr-dict `:` qualified(type($alloc))"
+    "assemblyFormat": "$alloc `,` $count (`,` $pred^)? (`sem` $sem^)? (`scope` $scope^)?\n    attr-dict `:` qualified(type($alloc))"
   },
   {
     "name": "ttng.async_bulk_copy_global_to_local",
@@ -127090,6 +127739,15 @@
     "assemblyFormat": "attr-dict"
   },
   {
+    "name": "ttng.fence_sync_restrict",
+    "summary": "Cluster-scope acquire or release restricted to shared memory",
+    "description": "Each thread releases CTA shared memory or acquires cluster shared memory.\n    The async variants order the generic proxy before the async proxy.\n    The read-only release covers only this thread's cluster shared reads.\n    These fences require a matching synchronization pattern and do not\n    rendezvous threads or wait for asynchronous operations.",
+    "attributes": [
+      { "name": "kind", "type": "TTNG_FenceSyncRestrictKindAttr{acquire|release|async_acquire|async_release|async_release_read}" }
+    ],
+    "assemblyFormat": "$kind attr-dict"
+  },
+  {
     "name": "ttng.init_barrier",
     "summary": "Initialize a barrier in the given shared memory allocation.",
     "description": "Initializes a shared memory allocation with mbarrier information.\n      `alloc` is a descriptor to the shared memory allocation. `count` is the\n      number of arrives expected by the barrier.\n\n      This lowers to PTX mbarrier.init.shared::cta.b64.",
@@ -127164,6 +127822,15 @@
       { "type": "AttrSizedOperandSegments" }
     ],
     "assemblyFormat": "$barrier (`,` $pred^)? (`descs` $descs^)? attr-dict `:`\n    qualified(type($barrier)) (`,` qualified(type($descs))^)?"
+  },
+  {
+    "name": "ttng.tc_gen5_fence",
+    "summary": "Order tcgen05 operations across an explicit thread handoff",
+    "description": "A before fence precedes the signal. An after fence follows the wait.\n    Neither fence completes transfers or synchronizes participating threads.",
+    "attributes": [
+      { "name": "before", "type": "BoolAttr" }
+    ],
+    "assemblyFormat": "attr-dict"
   },
   {
     "name": "ttng.tc_gen5_mma",
@@ -127343,7 +128010,7 @@
   {
     "name": "ttng.wait_barrier",
     "summary": "wait until the mbarrier phase completes.",
-    "description": "Blocks the program progress until the mbarrier object in `alloc` completes\n    the requested phase.\n\n    This lowers a waitloop using PTX instruction\n    mbarrier.try_wait.parity.shared::cta.b64.\n\n    `phase` is the phase/parity value to wait for. `phaseType` selects either\n    the barrier's primary phase or its conditional phase. In particular, the latter\n    is used by TMA report-validity operations.\n\n    Accepts an optional list of memory dependencies. If present, it is assumed\n    that any of the dependencies may be accessed until the barrier completes.\n\n    The barrier behavior is described here:\n    https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-asynchronous-copy-completion-mechanisms",
+    "description": "Blocks the program progress until the mbarrier object in `alloc` completes\n    the requested phase.\n\n    The optional `sem` selects acquire or relaxed ordering. The optional\n    `scope` selects CTA (default) or cluster synchronization. A wait\n    always polls a local shared-memory address, regardless of scope.\n\n    `phase` is the phase/parity value to wait for. `phaseType` selects either\n    the barrier's primary phase or its conditional phase. In particular, the latter\n    is used by TMA report-validity operations.\n\n    Accepts an optional list of memory dependencies. If present, it is assumed\n    that any of the dependencies may be accessed until the barrier completes.\n\n    The barrier behavior is described here:\n    https://docs.nvidia.com/cuda/parallel-thread-execution/index.html#data-movement-and-conversion-instructions-asynchronous-copy-completion-mechanisms",
     "operands": [
       { "name": "alloc", "type": "TTG_MemDescType" },
       { "name": "phase", "type": "I32" },
@@ -127351,12 +128018,14 @@
       { "name": "deps", "type": "Variadic<TTG_MemDescType>" }
     ],
     "attributes": [
-      { "name": "phaseType", "type": "DefaultValuedAttr<TTNG_MBarrierPhaseTypeAttr{primary|conditional}, ::mlir::triton::nvidia_gpu::MBarrierPhaseType::PRIMARY>" }
+      { "name": "phaseType", "type": "DefaultValuedAttr<TTNG_MBarrierPhaseTypeAttr{primary|conditional}, ::mlir::triton::nvidia_gpu::MBarrierPhaseType::PRIMARY>" },
+      { "name": "sem", "type": "OptionalAttr<TT_MemSemanticAttr{relaxed|acquire|release|acq_rel}>" },
+      { "name": "scope", "type": "OptionalAttr<TTNG_MBarrierScopeAttr{cta|cluster}>" }
     ],
     "traits": [
       { "type": "AttrSizedOperandSegments" }
     ],
-    "assemblyFormat": "$alloc `,` $phase (`,` $pred^)? (`,` $phaseType^)? (`deps` $deps^)?\n    attr-dict `:` qualified(type($alloc)) (`,` type($deps)^)?"
+    "assemblyFormat": "$alloc `,` $phase (`,` $pred^)? (`,` $phaseType^)? (`deps` $deps^)?\n    (`sem` $sem^)? (`scope` $scope^)? attr-dict `:` qualified(type($alloc)) (`,` type($deps)^)?"
   },
   {
     "name": "ttng.warp_group_dot",
