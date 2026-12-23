@@ -543,6 +543,7 @@ const test = async (target) => {
         break;
     }
     if (models) {
+        await exec('node --test test/tensor-strides.test.js');
         target = target || args.join(' ');
         await exec(`node test/models.js ${target}`);
     }
