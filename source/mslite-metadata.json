@@ -204,7 +204,8 @@
       { "name": "axis", "type": "int64", "default": 0 },
       { "name": "top_k", "type": "int64", "default": 1 },
       { "name": "keep_dims", "type": "boolean", "default": false },
-      { "name": "out_max_value", "type": "boolean", "default": false }
+      { "name": "out_max_value", "type": "boolean", "default": false },
+      { "name": "select_last_index", "type": "boolean", "default": false }
     ]
   },
   {
@@ -229,7 +230,8 @@
       { "name": "axis", "type": "int64", "default": 0 },
       { "name": "top_k", "type": "int64", "default": 0 },
       { "name": "keep_dims", "type": "boolean", "default": false },
-      { "name": "out_max_value", "type": "boolean", "default": false }
+      { "name": "out_max_value", "type": "boolean", "default": false },
+      { "name": "select_last_index", "type": "boolean", "default": false }
     ]
   },
   {
@@ -306,7 +308,8 @@
       { "name": "round_mode", "type": "RoundMode", "default": "FLOOR" },
       { "name": "format", "type": "Format", "default": "NCHW" },
       { "name": "global", "type": "boolean", "default": false },
-      { "name": "activation_type", "type": "ActivationType", "default": "NO_ACTIVATION" }
+      { "name": "activation_type", "type": "ActivationType", "default": "NO_ACTIVATION" },
+      { "name": "is_same_lower", "type": "boolean", "default": false }
     ],
     "inputs": [
       { "name": "input" }
@@ -1416,7 +1419,10 @@
   {
     "name": "GRU",
     "attributes": [
-      { "name": "bidirectional", "type": "boolean", "default": false }
+      { "name": "bidirectional", "type": "boolean", "default": false },
+      { "name": "reverse", "type": "boolean", "default": false },
+      { "name": "clip", "type": "float32", "default": 0 },
+      { "name": "linear_before_reset", "type": "int32", "default": 0 }
     ]
   },
   {
@@ -1479,7 +1485,8 @@
     "attributes": [
       { "name": "axis", "type": "int64[]", "default": 0 },
       { "name": "epsilon", "type": "float32", "default": 0 },
-      { "name": "activation_type", "type": "ActivationType", "default": "NO_ACTIVATION" }
+      { "name": "activation_type", "type": "ActivationType", "default": "NO_ACTIVATION" },
+      { "name": "p", "type": "int64", "default": 2 }
     ]
   },
   {
@@ -1817,6 +1824,13 @@
     ]
   },
   {
+    "name": "MatMulInteger",
+    "attributes": [
+      { "name": "has_a_zero_point", "type": "boolean", "default": false },
+      { "name": "has_b_zero_point", "type": "boolean", "default": false }
+    ]
+  },
+  {
     "name": "MatrixDiag",
     "attributes": [
       { "name": "k", "type": "int32", "default": 0 },
@@ -1859,7 +1873,8 @@
       { "name": "round_mode", "type": "RoundMode", "default": "FLOOR" },
       { "name": "format", "type": "Format", "default": "NCHW" },
       { "name": "global", "type": "boolean", "default": false },
-      { "name": "activation_type", "type": "ActivationType", "default": "NO_ACTIVATION" }
+      { "name": "activation_type", "type": "ActivationType", "default": "NO_ACTIVATION" },
+      { "name": "is_same_lower", "type": "boolean", "default": false }
     ],
     "inputs": [
       { "name": "input" }
@@ -1933,7 +1948,10 @@
     ]
   },
   {
-    "name": "Mod"
+    "name": "Mod",
+    "attributes": [
+      { "name": "fmod", "type": "int64", "default": 0 }
+    ]
   },
   {
     "name": "Mul",
@@ -2590,6 +2608,11 @@
   },
   {
     "name": "Shape",
+    "attributes": [
+      { "name": "start", "type": "int64", "default": 0 },
+      { "name": "end", "type": "int64", "default": 0 },
+      { "name": "has_end", "type": "boolean", "default": false }
+    ],
     "inputs": [
       { "name": "input" }
     ],
@@ -2602,6 +2625,9 @@
   },
   {
     "name": "SigmoidCrossEntropyWithLogitsGrad"
+  },
+  {
+    "name": "Sign"
   },
   {
     "name": "Sin",
