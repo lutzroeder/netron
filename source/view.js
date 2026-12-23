@@ -4264,11 +4264,16 @@ view.TensorView = class extends view.Expander {
         } else {
             content.innerHTML = '&#x23F3';
             const promise = value.peek && !value.peek() ? value.read() : Promise.resolve();
+
             promise.then(() => {
                 if (tensor.empty) {
                     content.innerHTML = 'Tensor data is empty.';
                 } else {
                     content.textContent = tensor.toString();
+                    const heatmap = new view.TensorHeatmap(this._view, tensor).render();
+                    if (heatmap) {
+                        content.appendChild(heatmap);
+                    }
                     if (this._host.save && value.type.shape && value.type.shape.dimensions && value.type.shape.dimensions.length > 0) {
                         this._saveButton = this.createElement('div', 'sidebar-item-value-button');
                         this._saveButton.classList.add('sidebar-item-value-button-context');
@@ -4425,6 +4430,158 @@ view.NodeListView = class extends view.Control {
 
     render() {
         return this._elements;
+    }
+};
+
+view.TensorHeatmap = class extends view.Control {
+
+    constructor(context, tensor) {
+        super(context);
+        this._tensor = tensor;
+    }
+
+    render() {
+        const type = this._tensor.type;
+        if (!type || !type.shape || !Array.isArray(type.shape.dimensions) || !/^(b?float|u?int|q?u?int|xint)/.test(type.dataType) || ['int64', 'uint64', 'int128'].includes(type.dataType)) {
+            return null;
+        }
+        const dimensions = type.shape.dimensions.map((dim) => typeof dim === 'bigint' ? Number(dim) : dim);
+        if (dimensions.length === 0 || !dimensions.every((dim) => Number.isInteger(dim) && dim > 0)) {
+            return null;
+        }
+        let size = 1;
+        for (const dimension of dimensions) {
+            size *= dimension;
+            if (!Number.isSafeInteger(size)) {
+                return null;
+            }
+        }
+        const element = this.createElement('div', 'sidebar-item-value-heatmap');
+        const label = this.createElement('div', 'sidebar-item-value-heatmap-label');
+        element.appendChild(label);
+        if (size > 0x800000) {
+            label.textContent = `heatmap: not drawn for more than ${0x800000} values`;
+            return element;
+        }
+        const value = this._tensor.value;
+        const rows = dimensions.length === 1 ? 1 : dimensions[0];
+        const columns = size / rows;
+        const limit = 256;
+        const blockRows = Math.ceil(rows / limit);
+        const blockColumns = Math.ceil(columns / limit);
+        const height = Math.ceil(rows / blockRows);
+        const width = Math.ceil(columns / blockColumns);
+        const sums = new Float64Array(width * height);
+        const counts = new Uint32Array(width * height);
+        let min = Infinity;
+        let max = -Infinity;
+        let position = 0;
+        const stack = [{ array: Array.isArray(value) ? value : [value], index: 0 }];
+        while (stack.length > 0) {
+            const frame = stack[stack.length - 1];
+            if (frame.index >= frame.array.length) {
+                stack.pop();
+                continue;
+            }
+            const item = frame.array[frame.index++];
+            if (Array.isArray(item)) {
+                stack.push({ array: item, index: 0 });
+                continue;
+            }
+            if (position < size) {
+                const row = Math.floor(position / columns);
+                const column = position % columns;
+                const v = Number(item);
+                if (Number.isFinite(v)) {
+                    const index = Math.floor(row / blockRows) * width + Math.floor(column / blockColumns);
+                    sums[index] += v;
+                    counts[index]++;
+                    min = Math.min(min, v);
+                    max = Math.max(max, v);
+                }
+            }
+            position++;
+        }
+        if (position !== size) {
+            return null;
+        }
+        let text = 'heatmap: ';
+        if (dimensions.length === 1) {
+            text += `1 × ${columns} (one row)`;
+        } else if (dimensions.length === 2) {
+            text += `${rows} × ${columns} (rows × columns)`;
+        } else {
+            text += `${rows} × ${columns} (dim 0 × dims 1–${dimensions.length - 1} flattened)`;
+        }
+        if (blockRows > 1 || blockColumns > 1) {
+            text += `, downsampled to ${height} × ${width} (mean of ${blockRows} × ${blockColumns} blocks)`;
+        }
+        label.textContent = text;
+        if (min > max) {
+            label.textContent = 'heatmap: no finite values';
+            return element;
+        }
+        const canvas = this.createElement('canvas', 'sidebar-item-value-heatmap-canvas');
+        canvas.width = width;
+        canvas.height = height;
+        canvas.setAttribute('role', 'img');
+        canvas.setAttribute('aria-label', text);
+        const scale = Math.max(1, Math.min(16, Math.floor(limit / Math.max(width, height))));
+        canvas.style.width = `${width * scale}px`;
+        canvas.style.height = `${height === 1 ? Math.max(scale, 12) : height * scale}px`;
+        const range = max - min;
+        this._draw(canvas, (index) => {
+            if (counts[index] === 0) {
+                return NaN;
+            }
+            return range > 0 ? (sums[index] / counts[index] - min) / range : 0.5;
+        });
+        element.appendChild(canvas);
+        const legend = this.createElement('div', 'sidebar-item-value-heatmap-legend');
+        const low = this.createElement('span');
+        low.textContent = view.TensorHeatmap.format(min);
+        const bar = this.createElement('canvas');
+        bar.width = 64;
+        bar.height = 1;
+        this._draw(bar, (index) => index / 63);
+        const high = this.createElement('span');
+        high.textContent = view.TensorHeatmap.format(max);
+        legend.appendChild(low);
+        legend.appendChild(bar);
+        legend.appendChild(high);
+        element.appendChild(legend);
+        return element;
+    }
+
+    _draw(canvas, scale) {
+        const context = canvas.getContext ? canvas.getContext('2d') : null;
+        if (context) {
+            const image = context.createImageData(canvas.width, canvas.height);
+            for (let i = 0; i < canvas.width * canvas.height; i++) {
+                const t = scale(i);
+                if (!isNaN(t)) {
+                    const color = view.TensorHeatmap.color(t);
+                    image.data.set([color[0], color[1], color[2], 255], i * 4);
+                }
+            }
+            context.putImageData(image, 0, 0);
+        }
+    }
+
+    static color(t) {
+        const stops = [
+            [68, 1, 84], [72, 36, 117], [65, 68, 135], [53, 95, 141], [42, 120, 142], [33, 145, 140],
+            [34, 168, 132], [68, 191, 112], [122, 209, 81], [189, 223, 38], [253, 231, 37]
+        ];
+        const position = Math.min(Math.max(t, 0), 1) * (stops.length - 1);
+        const index = Math.min(Math.floor(position), stops.length - 2);
+        const f = position - index;
+        const [a, b] = [stops[index], stops[index + 1]];
+        return [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * f));
+    }
+
+    static format(value) {
+        return Number.isInteger(value) ? value.toString() : parseFloat(value.toPrecision(6)).toString();
     }
 };
 
