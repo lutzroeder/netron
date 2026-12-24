@@ -7178,6 +7178,14 @@
   },
   {
     "type":     "pytorch",
+    "target":   "tensor_stride.pth",
+    "source":   "https://github.com/user-attachments/files/36791129/tensor_stride.pth.zip[tensor_stride.pth]",
+    "format":   "PyTorch v1.6",
+    "assert":   "model.modules[0].nodes[0].inputs[0].value[0].initializer.stride[1] == 1",
+    "link":     "https://github.com/lutzroeder/netron/issues/720"
+  },
+  {
+    "type":     "pytorch",
     "target":   "tensors.pkl",
     "source":   "https://github.com/lutzroeder/netron/files/14733021/tensors.pkl.zip[tensors.pkl]",
     "format":   "PyTorch Pickle",

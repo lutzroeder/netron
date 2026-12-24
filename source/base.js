@@ -907,11 +907,9 @@ base.Tensor = class {
                             const itemsize = base.Tensor._dataTypes.get(dataType);
                             const length = context.data.length;
                             const stride = context.stride;
-                            if (length < (itemsize * shape.reduce((a, v) => a * v, 1)) && !stride.every((v) => v === 0)) {
-                                const max = stride.reduce((a, v, i) => v > stride[a] ? i : a, 0);
-                                if (length !== (itemsize * stride[max] * shape[max])) {
-                                    throw new Error('Invalid tensor data size.');
-                                }
+                            const span = shape.includes(0) ? 0 : shape.reduce((a, v, i) => a + stride[i] * (v - 1), 1);
+                            if (length < itemsize * span) {
+                                throw new Error('Invalid tensor data size.');
                             }
                             context.itemsize = itemsize;
                             context.stride = stride.map((v) => v * itemsize);
