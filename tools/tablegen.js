@@ -1382,6 +1382,14 @@ tablegen.Record = class {
                         const b = this.evaluateValue(args[1], visited);
                         return a !== b;
                     }
+                    case 'div': {
+                        if (args.length < 2) {
+                            return null;
+                        }
+                        const a = this.evaluateValue(args[0], visited);
+                        const b = this.evaluateValue(args[1], visited);
+                        return Math.trunc(a / b);
+                    }
                     case 'lt': {
                         // !lt(a, b)
                         // Return true if a < b
@@ -1574,6 +1582,18 @@ tablegen.Record = class {
                                     name: operand.name
                                 };
                             }
+                        }
+                    }
+                    if (valType === 'bang') {
+                        const evaluated = this.evaluateValue(operand.value, visited);
+                        if (typeof evaluated === 'string') {
+                            return { value: { type: 'def', value: evaluated }, name: operand.name };
+                        }
+                        if (typeof evaluated === 'number') {
+                            return { value: { type: 'int', value: evaluated }, name: operand.name };
+                        }
+                        if (evaluated instanceof tablegen.DAG) {
+                            return { value: { type: 'dag', value: evaluated }, name: operand.name };
                         }
                     }
                     return operand;
@@ -2651,6 +2671,13 @@ tablegen.Reader = class {
                 const value = this._parseValue();
                 this._eat(';');
                 fields.set(name, { name, type: null, value });
+            } else if (this._match('keyword', 'defvar')) {
+                this._read();
+                const name = this._expect('id');
+                this._expect('=');
+                const value = this._parseValue(true);
+                this._eat(';');
+                fields.set(name, { name, type: null, value });
             } else if (this._match('keyword', 'field')) {
                 this._read();
                 const type = this._parseType();
@@ -2976,6 +3003,16 @@ tablegen.Reader = class {
             return {
                 type: 'concat',
                 value: value.value.map((v) => this._substituteValue(v, substitutions))
+            };
+        }
+        if (value.type === 'bang' && value.value) {
+            return {
+                type: 'bang',
+                value: {
+                    op: value.value.op,
+                    args: value.value.args.map((arg) => this._substituteValue(arg, substitutions)),
+                    field: value.value.field
+                }
             };
         }
         return value;

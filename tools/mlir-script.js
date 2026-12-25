@@ -487,6 +487,10 @@ const schema = async () => {
                             const args = parent.args.map((arg) => toConstraintString(arg)).filter((x) => x !== null);
                             return `ConfinedAttr<${args.join(', ')}>`;
                         }
+                        if (parent.name === 'DefaultValuedAttr' && parent.args && parent.args.length > 0) {
+                            const args = parent.args.map((arg) => toConstraintString(arg)).filter((x) => x !== null);
+                            return `DefaultValuedAttr<${args.join(', ')}>`;
+                        }
                         // TypedArrayAttrBase<ElementType, ...> -> TypedArrayAttrBase<ElementType>
                         if (parent.name === 'TypedArrayAttrBase' && parent.args && parent.args.length > 0) {
                             const innerType = toConstraintString(parent.args[0]);
