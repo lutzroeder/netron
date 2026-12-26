@@ -823,6 +823,25 @@ base.Tensor = class {
         }
     }
 
+    stream(callback) {
+        const context = this._context();
+        context.limit = Number.MAX_SAFE_INTEGER;
+        context.dimensions = context.dimensions.length === 0 ? [1] : context.dimensions;
+        const decode = (dimension, offset) => {
+            if (dimension < context.dimensions.length - 1) {
+                for (let i = 0; i < context.dimensions[dimension]; i++) {
+                    decode(dimension + 1, offset + (i * context.stride[dimension]));
+                }
+            } else {
+                const values = context.encoding === '|' ? this._decodeValues(context, dimension, offset) : this._decodeData(context, dimension, offset);
+                for (const value of values) {
+                    callback(value);
+                }
+            }
+        };
+        decode(0, 0);
+    }
+
     toString() {
         const context = this._context();
         context.limit = 10000;

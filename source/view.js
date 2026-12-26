@@ -4362,6 +4362,132 @@ view.TensorView = class extends view.Expander {
     }
 };
 
+view.Plot = class extends view.Expander {
+
+    constructor(context, tensor) {
+        super(context);
+        this._tensor = tensor;
+        const dimensions = tensor.type.shape.dimensions.map((dimension) => Number(dimension));
+        const size = dimensions.reduce((a, b) => a * b, 1);
+        // Split the dimensions where rows and columns are closest to a square.
+        let rows = 1;
+        let count = 1;
+        for (const dimension of dimensions.slice(0, -1)) {
+            count *= dimension;
+            if (Math.max(count, size / count) <= Math.max(rows, size / rows)) {
+                rows = count;
+            }
+        }
+        const columns = size / rows;
+        this._size = size;
+        this._columns = columns;
+        this._blockRows = Math.ceil(rows / 256);
+        this._blockColumns = Math.ceil(columns / 256);
+        this._height = Math.ceil(rows / this._blockRows);
+        this._width = Math.ceil(columns / this._blockColumns);
+        let text = `${rows} \u00D7 ${columns}`;
+        if (this._blockRows > 1 || this._blockColumns > 1) {
+            text += ` @ ${this._height} \u00D7 ${this._width}`;
+        }
+        this.expandable();
+        const line = this.createElement('div', 'sidebar-item-value-line');
+        line.textContent = text;
+        this.add(line);
+        if (size < 0x800000) {
+            this.toggle();
+        }
+    }
+
+    async expand() {
+        const tensor = this._tensor;
+        const content = this.createElement('div', 'sidebar-item-value-line-border');
+        content.innerHTML = '&#x23F3';
+        this.add(content);
+        try {
+            if (tensor.peek && !tensor.peek()) {
+                await tensor.read();
+            }
+            if (this._size >= 0x800000) {
+                // Let the hourglass show before the window is busy.
+                await new Promise((resolve) => {
+                    this._host.window.setTimeout(resolve, 50);
+                });
+            }
+            this._render(content, new base.Tensor(tensor));
+        } catch (error) {
+            content.textContent = error.message;
+        }
+    }
+
+    _render(content, tensor) {
+        if (tensor.empty) {
+            throw new Error('Tensor data is empty.');
+        }
+        const width = this._width;
+        const height = this._height;
+        const columns = this._columns;
+        const blockRows = this._blockRows;
+        const blockColumns = this._blockColumns;
+        const sums = new Float64Array(width * height);
+        const counts = new Uint32Array(width * height);
+        let row = 0;
+        let column = 0;
+        tensor.stream((value) => {
+            const index = Math.floor(row / blockRows) * width + Math.floor(column / blockColumns);
+            sums[index] += Number(value);
+            counts[index]++;
+            column++;
+            if (column === columns) {
+                column = 0;
+                row++;
+            }
+        });
+        const values = sums.map((sum, index) => sum / counts[index]);
+        const finite = values.filter((value) => Number.isFinite(value));
+        const min = finite.reduce((a, b) => Math.min(a, b), Infinity);
+        const max = finite.reduce((a, b) => Math.max(a, b), -Infinity);
+        const canvas = this._canvas(values, width, height, min, max);
+        canvas.style.width = `${width * Math.min(16, Math.floor(256 / width))}px`;
+        canvas.style.height = `${height * Math.min(16, Math.floor(256 / height))}px`;
+        if (blockRows > 1 || blockColumns > 1) {
+            canvas.title = `Each pixel is the mean of ${blockRows} \u00D7 ${blockColumns} values.`;
+        }
+        const legend = this.createElement('div', 'sidebar-item-value-plot-legend');
+        if (finite.length > 0) {
+            const scale = Array.from({ length: 64 }, (_, index) => min + (max - min) * index / 63);
+            legend.append(Number(min.toPrecision(4)), this._canvas(scale, 64, 1, min, max), Number(max.toPrecision(4)));
+        }
+        if (finite.length < values.length) {
+            legend.append(this._canvas([NaN], 1, 1, min, max), 'NaN or infinity');
+        }
+        content.classList.add('sidebar-item-value-plot');
+        content.replaceChildren(canvas, legend);
+    }
+
+    _canvas(values, width, height, min, max) {
+        const canvas = this.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext('2d');
+        const image = context.createImageData(width, height);
+        const center = Math.min(Math.max(0, min), max);
+        const range = Math.max(max - center, center - min);
+        for (let i = 0; i < values.length; i++) {
+            const value = values[i];
+            const alpha = 255 * Math.abs(value - center) / range;
+            if (!Number.isFinite(value)) {
+                image.data.set([208, 59, 59, 255], i * 4);
+            } else if (value < center) {
+                image.data.set([43, 127, 184, alpha], i * 4);
+            } else {
+                image.data.set([224, 134, 46, alpha], i * 4);
+            }
+        }
+        context.putImageData(image, 0, 0);
+        return canvas;
+    }
+};
+
 view.NodeView = class extends view.Expander {
 
     constructor(context, node) {
@@ -4559,6 +4685,10 @@ view.TensorSidebar = class extends view.ObjectSidebar {
             const stride = tensor.stride;
             if (Array.isArray(stride) && stride.length > 0) {
                 this.addProperty('stride', stride.join(','), 'code');
+            }
+            if (type && type.shape && Array.isArray(type.shape.dimensions) && type.shape.dimensions.length > 0 && /^(boolean|xint|q?u?int|b?float)/.test(type.dataType)) {
+                const plot = new view.Plot(this._view, tensor);
+                this.addEntry('plot', plot);
             }
             const value = new view.TensorView(this._view, tensor, this._tensor);
             this.addEntry('value', value);

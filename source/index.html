@@ -231,6 +231,9 @@ button { font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI"
 .sidebar-item-value-button { display: flex; justify-content: center; align-items: center; font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace; width: 22px; height: 22px; cursor: pointer; user-select: none; -webkit-user-select: none; -moz-user-select: none; color: #aaa; }
 .sidebar-item-value-button svg use { fill: #aaa; stroke: #aaa; }
 .sidebar-item-value-button:hover svg use { fill: #333; stroke: #333; }
+.sidebar-item-value-plot canvas { display: block; margin-top: 4px; background-color: #f5f4f2; image-rendering: pixelated; }
+.sidebar-item-value-plot-legend { display: flex; align-items: center; gap: 6px; margin-top: 4px; white-space: nowrap; }
+.sidebar-item-value-plot-legend canvas { height: 8px; min-width: 8px; margin-top: 0; }
 .sidebar-item-value-button-tool { float: right; padding-left: 3px; }
 .sidebar-item-value-button-context { float: right; }
 .sidebar-item-selector {
@@ -280,6 +283,7 @@ button { font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI"
     .sidebar-item-value { background-color: #383838; border-color: #383838; }
     .sidebar-item-value-content { background-color: #3e3e3e; border-color: #3e3e3e; }
     .sidebar-item-value-line-border { border-color: rgba(0, 0, 0, 0.09); }
+    .sidebar-item-value-plot canvas { background-color: #252423; }
     .sidebar-item-selector { background-color: #383838; border: #383838; color: #dfdfdf; background-image: linear-gradient(45deg, transparent 50%, #aaa 50%), linear-gradient(135deg, #aaa 50%, transparent 50%); }
     .sidebar-item-disable-select { user-select: none; -webkit-user-select: none; -moz-user-select: none; }
     .sidebar-header { border-bottom-color: #2d2d2d; color: #dfdfdf; }
