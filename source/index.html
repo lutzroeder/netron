@@ -231,6 +231,33 @@ button { font-family: -apple-system, BlinkMacSystemFont, "Segoe WPC", "Segoe UI"
 .sidebar-item-value-button { display: flex; justify-content: center; align-items: center; font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace; width: 22px; height: 22px; cursor: pointer; user-select: none; -webkit-user-select: none; -moz-user-select: none; color: #aaa; }
 .sidebar-item-value-button svg use { fill: #aaa; stroke: #aaa; }
 .sidebar-item-value-button:hover svg use { fill: #333; stroke: #333; }
+.sidebar-item-value-heatmap {
+    padding-top: 6px;
+}
+
+.sidebar-item-value-heatmap-label {
+    color: #777;
+    margin-bottom: 4px;
+    white-space: normal;
+}
+
+.sidebar-item-value-heatmap-canvas {
+    display: block;
+    image-rendering: pixelated;
+}
+
+.sidebar-item-value-heatmap-legend {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, Courier, monospace;
+}
+
+.sidebar-item-value-heatmap-legend canvas {
+    width: 64px;
+    height: 8px;
+}
 .sidebar-item-value-button-tool { float: right; padding-left: 3px; }
 .sidebar-item-value-button-context { float: right; }
 .sidebar-item-selector {
