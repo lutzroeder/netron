@@ -485,6 +485,12 @@
     "name": "aten::_aminmax.dim_out(Tensor self, int dim, bool keepdim=False, *, Tensor(a!) out0, Tensor(b!) out1) -> (Tensor(a!), Tensor(b!))"
   },
   {
+    "name": "aten::_assert_async(Tensor self) -> ()"
+  },
+  {
+    "name": "aten::_assert_async.msg(Tensor self, str assert_msg) -> ()"
+  },
+  {
     "name": "aten::_assert_scalar(Scalar self, str assert_msg) -> ()"
   },
   {
@@ -604,7 +610,19 @@
     "name": "aten::_fft_r2c.out(Tensor self, int[] dim, int normalization, bool onesided, *, Tensor(a!) out) -> Tensor(a!)"
   },
   {
+    "name": "aten::_flash_attention_forward(Tensor query, Tensor key, Tensor value, Tensor? cum_seq_q, Tensor? cum_seq_k, SymInt max_q, SymInt max_k, float dropout_p, bool is_causal, bool return_debug_mask, *, float? scale=None, SymInt? window_size_left=None, SymInt? window_size_right=None, Tensor? seqused_k=None, Tensor? alibi_slopes=None, Tensor? block_table=None, int? num_splits=None) -> (Tensor output, Tensor softmax_logsumexp, Tensor rng_state, Tensor unused, Tensor debug_attn_mask)"
+  },
+  {
+    "name": "aten::_flash_attention_forward.quantized(Tensor query, Tensor key, Tensor value, Tensor? cum_seq_q, Tensor? cum_seq_k, SymInt max_q, SymInt max_k, float dropout_p, bool is_causal, bool return_debug_mask, Tensor? q_descale, Tensor? k_descale, Tensor? v_descale, *, float? scale=None, SymInt? window_size_left=None, SymInt? window_size_right=None, Tensor? seqused_k=None, Tensor? alibi_slopes=None) -> (Tensor output, Tensor softmax_logsumexp, Tensor rng_state, Tensor unused, Tensor debug_attn_mask)"
+  },
+  {
     "name": "aten::_get_cpu_capability() -> str"
+  },
+  {
+    "name": "aten::_grouped_mm(Tensor self, Tensor mat2, Tensor? offs=None, Tensor? bias=None, ScalarType? out_dtype=None) -> Tensor"
+  },
+  {
+    "name": "aten::_grouped_mm.out(Tensor self, Tensor mat2, Tensor? offs=None, Tensor? bias=None, ScalarType? out_dtype=None, *, Tensor(a!) out) -> Tensor(a!)"
   },
   {
     "name": "aten::_has_compatible_shallow_copy_type(Tensor self, Tensor from) -> bool"
@@ -614,6 +632,15 @@
   },
   {
     "name": "aten::_infer_size(int[] a, int[] b) -> int[]"
+  },
+  {
+    "name": "aten::_int_mm(Tensor self, Tensor mat2) -> Tensor"
+  },
+  {
+    "name": "aten::_int_mm.out(Tensor self, Tensor mat2, *, Tensor(a!) out) -> Tensor(a!)"
+  },
+  {
+    "name": "aten::_is_all_true(Tensor self) -> Tensor"
   },
   {
     "name": "aten::_local_scalar_dense(Tensor self) -> Scalar"
