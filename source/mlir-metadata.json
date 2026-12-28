@@ -118872,13 +118872,14 @@
   {
     "name": "triton_xla.insert",
     "summary": "Insert a tile into a pointer.",
-    "description": "Offsets, strides, and source tensor size are used to specify the tile to\n    insert. Shape and minor-to-major layout specify the layout of the\n    destination pointer.\n\n    Assembly format:\n      %src into %dst as memref<...> [%offsets] [%sizes] [%strides] : tensor_type\n\n    Example:\n      ```\n      triton_xla.insert %src into %dst\n        as memref<512x128xbf16, #xtile.layout<[1, 0]>>\n        [0, 0] [8, 8] [1, 1] : tensor<8x8xbf16>\n      ```",
+    "description": "Offsets, strides, and source tensor size are used to specify the tile to\n    insert. Shape and minor-to-major layout specify the layout of the\n    destination pointer.\n\n    When `upper_bounds` is provided (one index per destination dimension),\n    elements whose index lies outside `[0, min(dst_shape[d], upper_bounds[d]))`\n    in any dimension are not written.\n\n    Assembly format:\n      %src into %dst as memref<...> [%offsets] [%sizes] [%strides]\n      (upper_bounds [%upper_bounds])? : tensor_type\n\n    Example:\n      ```\n      triton_xla.insert %src into %dst\n        as memref<512x128xbf16, #xtile.layout<[1, 0]>>\n        [0, 0] [8, 8] [1, 1] : tensor<8x8xbf16>\n      ```",
     "operands": [
       { "name": "src", "type": "AnyStaticShapeTensor" },
       { "name": "dst", "type": "TT_Ptr" },
       { "name": "offsets", "type": "Variadic<Index>" },
       { "name": "sizes", "type": "Variadic<Index>" },
-      { "name": "strides", "type": "Variadic<Index>" }
+      { "name": "strides", "type": "Variadic<Index>" },
+      { "name": "upper_bounds", "type": "Variadic<Index>" }
     ],
     "attributes": [
       { "name": "static_offsets", "type": "DenseI64ArrayAttr" },
@@ -118890,7 +118891,7 @@
     "traits": [
       { "type": "AttrSizedOperandSegments" }
     ],
-    "assemblyFormat": "$src `into`\n    $dst `as` custom<AsMemRefType>(type($dst), $dst_shape, $dst_layout)\n    custom<DynamicIndexList>($offsets, $static_offsets)\n    custom<DynamicIndexList>($sizes, $static_sizes)\n    custom<DynamicIndexList>($strides, $static_strides)\n    attr-dict `:` type($src)"
+    "assemblyFormat": "$src `into`\n    $dst `as` custom<AsMemRefType>(type($dst), $dst_shape, $dst_layout)\n    custom<DynamicIndexList>($offsets, $static_offsets)\n    custom<DynamicIndexList>($sizes, $static_sizes)\n    custom<DynamicIndexList>($strides, $static_strides)\n    (`upper_bounds` `[` $upper_bounds^ `]`)?\n    attr-dict `:` type($src)"
   },
   {
     "name": "triton_xla.memref_to_ptr",
@@ -143505,6 +143506,24 @@
     "assemblyFormat": "`(` $inputs `)` `size` `=` $size attr-dict\n    `:` functional-type($inputs, $results)\n    $body"
   },
   {
+    "name": "xtile.concatenate",
+    "summary": "Computes a tile of a concatenation of tensors.",
+    "description": "Computes one tile of the concatenation of `N` tensors along a single\n    dimension. Operand `i` of the concatenation has size `operand_sizes[i]`\n    along that dimension and so covers the index range\n    `[start_i, start_i + operand_sizes[i])`, where `start_i` is the sum of\n    `operand_sizes[0..i)`. Branch `i` computes the tile as if the whole\n    concatenation were operand `i`.\n\n    `offset` is the position of the tile along the concatenate dimension. A\n    tile must not cross an operand boundary, so `offset` alone selects the\n    branch: the result is the value yielded by the branch whose operand range\n    contains `offset`. The first branch is also selected when `offset` is\n    negative. The result is zero when `offset` is past the end of the last\n    operand.\n\n    Each branch must end with `xtile.yield` returning a single value of the\n    result type. Only the selected branch is evaluated.\n\n    Example:\n    ```mlir\n    %tile = xtile.concatenate %offset operand_sizes = [24, 40]\n        : tensor<8xf32> {\n      %lhs = xtile.extract %arg0[%offset] [8] [1]\n          : memref<24xf32> -> tensor<8xf32>\n      xtile.yield %lhs : tensor<8xf32>\n    }, {\n      %rhs = xtile.extract %arg1[%rhs_offset] [8] [1]\n          : memref<40xf32> -> tensor<8xf32>\n      xtile.yield %rhs : tensor<8xf32>\n    }\n    ```",
+    "operands": [
+      { "name": "offset", "type": "Index" }
+    ],
+    "results": [
+      { "name": "result", "type": "AnyRankedTensor" }
+    ],
+    "attributes": [
+      { "name": "operand_sizes", "type": "DenseI64ArrayAttr" }
+    ],
+    "regions": [
+      { "name": "branches", "type": "VariadicRegion<SizedRegion<1>>" }
+    ],
+    "assemblyFormat": "$offset `operand_sizes` `=` $operand_sizes attr-dict\n    `:` type($result)\n    $branches"
+  },
+  {
     "name": "xtile.dot_scaled",
     "summary": "dot_scaled",
     "description": "$result = matrix_multiply(scale($lhs, $lhs_scale), scale($rhs, $rhs_scale)).\n        Where scale(x, s) is a function that applies the scale per block following microscaling spec.\n        $lhs_scale and $rhs_scale have the dimension order of $lhs and $rhs.",
@@ -143592,17 +143611,21 @@
   {
     "name": "xtile.insert",
     "summary": "Insert a tile into a memref.",
-    "description": "Writes the tile to `destination[offsets[d] + i_d * strides[d]]` for every\n    `i_d` in `[0, full_tile_shape[d])`.\n\n    Neither the offsets nor the indices they address are required to be in\n    bounds: e.g. the last tile of a dimension that is not a multiple of the\n    tile size starts in bounds but addresses indices\n    `offsets[d] + i_d * strides[d]` past the end. Lowerings must never access\n    memory outside the `destination` buffer. Elements whose index lies outside\n    `[0, dim_size)` in any dimension are not written.",
+    "description": "Writes the tile to `destination[offsets[d] + i_d * strides[d]]` for every\n    `i_d` in `[0, full_tile_shape[d])`.\n\n    Neither the offsets nor the indices they address are required to be in\n    bounds: e.g. the last tile of a dimension that is not a multiple of the\n    tile size starts in bounds but addresses indices\n    `offsets[d] + i_d * strides[d]` past the end. Lowerings must never access\n    memory outside the `destination` buffer. Elements whose index lies outside\n    `[0, dim_size)` in any dimension are not written.\n\n    When `upper_bounds` is provided (one index per destination dimension),\n    elements whose index lies outside `[0, min(dim_size, upper_bounds[d]))` in\n    any dimension are not written.",
     "operands": [
       { "name": "source", "type": "AnyRankedTensor" },
       { "name": "destination", "type": "AnyMemRef" },
-      { "name": "offsets", "type": "Variadic<Index>" }
+      { "name": "offsets", "type": "Variadic<Index>" },
+      { "name": "upper_bounds", "type": "Variadic<Index>" }
     ],
     "attributes": [
       { "name": "full_tile_shape", "type": "DenseI64ArrayAttr" },
       { "name": "strides", "type": "DenseI64ArrayAttr" }
     ],
-    "assemblyFormat": "$source `into` $destination `[` $offsets `]` $full_tile_shape $strides\n    `:` type($source) `->` type($destination) attr-dict"
+    "traits": [
+      { "type": "AttrSizedOperandSegments" }
+    ],
+    "assemblyFormat": "$source `into` $destination `[` $offsets `]` $full_tile_shape $strides\n    (`upper_bounds` `[` $upper_bounds^ `]`)?\n    `:` type($source) `->` type($destination) attr-dict"
   },
   {
     "name": "xtile.kernel_epoch",
@@ -143719,6 +143742,27 @@
     "assemblyFormat": "`(` $inputs `)` `inits` `(` $inits `)`\n    `dimension` `=` $dimension\n    prop-dict attr-dict\n    `:` `(` type($inputs) `)` `,` `(` type($inits) `)` `->` `(` type($outputs) `)` `,` `(` type($carries) `)`\n    $body"
   },
   {
+    "name": "xtile.scatter",
+    "summary": "Write a 1D batch of tiles into a memref.",
+    "description": "Writes `B` slices from `source` (static shape `[B, T_0, ..., T_last]`, rank\n    `R + 1`) into `destination` (rank `R`, static shape `[D_0, ..., D_last]`).\n\n    `offsets` has one entry per dimension `d` of `destination`: either a scalar\n    `index` (shared across all `B` slices) or a 1D signless integer tensor of\n    shape `[B]` (one offset per slice). Slice `b` writes element\n    `source[b, i_0, ..., i_last]` to\n    `destination[..., offsets[d][b] + i_d, ...]` (unit stride along every\n    dimension).\n\n    If `mask` (shape `[B]`, element type `i1`) is present, slices where\n    `mask[b]` is false are skipped. Lowerings must never write memory outside\n    `destination`; elements whose coordinate in any dimension `d` falls outside\n    `[0, D_d)` are masked.\n\n    If `unique` is true, all destination coordinates written by the operation\n    (across both batch positions and program instances) are guaranteed to be\n    distinct, allowing non-atomic stores and non-atomic read-modify-write.\n    Otherwise, writes and read-modify-write updates must be atomic.\n\n    If the optional `combiner` region is present, it specifies an elementwise\n    reduction `(%current, %update) -> %combined` (terminated by `xtile.yield`)\n    applied to each destination element instead of overwriting it.\n\n    Examples:\n\n    ```mlir\n    // Scatter overwrite with unique indices (lowers to non-atomic `tt.store`).\n    xtile.scatter %val into %dst[%idx, %off : tensor<4xi32>, index]\n      <unique = true> : tensor<4x1x32xf32> -> memref<200x64xf32>\n\n    // Masked scatter add with non-unique indices (`tt.atomic_rmw fadd`).\n    xtile.scatter %val into %dst[%idx, %off : tensor<4xi32>, index]\n      mask %m : tensor<4xi1> : tensor<4x1x32xf32> -> memref<200x64xf32> {\n    ^bb0(%cur: tensor<f32>, %upd: tensor<f32>):\n      %sum = stablehlo.add %cur, %upd : tensor<f32>\n      xtile.yield %sum : tensor<f32>\n    }\n    ```",
+    "operands": [
+      { "name": "source", "type": "AnyRankedTensor" },
+      { "name": "destination", "type": "AnyMemRef" },
+      { "name": "offsets", "type": "Variadic<AnyTypeOf<[ Index, AnyRankedTensor ]>>" },
+      { "name": "mask", "type": "Optional<AnyRankedTensor>" }
+    ],
+    "attributes": [
+      { "name": "unique", "type": "DefaultValuedAttr<BoolAttr, false>" }
+    ],
+    "regions": [
+      { "name": "combiner", "type": "MaxSizedRegion<1>" }
+    ],
+    "traits": [
+      { "type": "AttrSizedOperandSegments" }
+    ],
+    "assemblyFormat": "$source `into` $destination `[` $offsets `:` type($offsets) `]`\n    (`mask` $mask^ `:` type($mask))?\n    prop-dict attr-dict `:` type($source) `->` type($destination)\n    ($combiner^)?"
+  },
+  {
     "name": "xtile.select_buffer",
     "summary": "Selects a specific buffer from an array of buffers.",
     "description": "Takes a source buffer (which is an array of pointers to disjoint buffers)\n    and an index (replica_id), and returns a new buffer handle representing\n    the selected disjoint buffer.\n\n    This is useful when the input to a kernel is a collection of disjoint\n    buffers and we want to select one of them based on the replica_id.\n\n    If `offset` is given, shifts the start of the selected buffer forward by\n    `offset` elements (for example, `offset = 128` on an `f32` buffer starts\n    at element 128).",
@@ -143735,7 +143779,7 @@
   {
     "name": "xtile.yield",
     "summary": "Yield values from an xtile region",
-    "description": "This operation yields values from an xtile region, such as the body of\n    an xtile.batch or xtile.scan operation. It can yield values of any type,\n    including scalars and tensors.",
+    "description": "This operation yields values from an xtile region, such as the body of\n    an xtile.batch, xtile.scan, or xtile.scatter operation, or a branch of an\n    xtile.concatenate operation. It can yield values of any type, including\n    scalars and tensors.",
     "operands": [
       { "name": "results", "type": "Variadic<AnyType>" }
     ],

@@ -29177,7 +29177,7 @@ _.triton.xla.TritonXlaDialect = class extends _.Dialect {
             result.addTypes([resultType]);
             return true;
         }
-        // triton_xla.insert $src into $dst as memref<shape, layout> [offsets] [sizes] [strides] : src_type
+        // triton_xla.insert $src into $dst as memref<shape, layout> [offsets] [sizes] [strides] (upper_bounds [upper_bounds])? : src_type
         if (op === 'triton_xla.insert') {
             const unresolvedSrc = parser.parseOperand();
             parser.parseKeyword('into');
@@ -29190,11 +29190,16 @@ _.triton.xla.TritonXlaDialect = class extends _.Dialect {
             this.parseDynamicIndexList(parser, result, 'offsets', 'static_offsets');
             this.parseDynamicIndexList(parser, result, 'sizes', 'static_sizes');
             this.parseDynamicIndexList(parser, result, 'strides', 'static_strides');
+            let upperBounds = [];
+            if (parser.parseOptionalKeyword('upper_bounds')) {
+                upperBounds = parser.parseOperandList('square');
+            }
             parser.parseOptionalAttrDict(result.attributes);
             parser.parseColon();
             const srcType = parser.parseType();
             parser.resolveOperand(unresolvedSrc, srcType, result.operands);
             parser.resolveOperand(unresolvedDst, memrefType, result.operands);
+            parser.resolveOperands(upperBounds, upperBounds.map(() => new _.IndexType()), result.operands);
             return true;
         }
         return super.parseOperation(parser, result);
