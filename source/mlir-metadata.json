@@ -897,7 +897,7 @@
     "attributes": [
       { "name": "varType", "type": "TypeAttr" },
       { "name": "descKind", "type": "DefaultValuedAttr<OpenACC_DataDescKindAttr{none|cfi|memref|openacc; separator=','}, mlir::acc::DataDescKind::none>" },
-      { "name": "mapFlags", "type": "DefaultValuedAttr<OpenACC_MapFlagsAttr{none|to|from|delete|ptr_and_obj|return_param|private|literal|implicit|devptr|managed_devptr|no_create|gang_private|worker_private|vector_private|init_zero|device_resident|if_present|present|descriptor|reduction|attach|detach|no_device_descriptor|link; separator=','}, mlir::acc::MapFlags::none>" },
+      { "name": "mapFlags", "type": "DefaultValuedAttr<OpenACC_MapFlagsAttr{none|to|from|delete|ptr_and_obj|return_param|private|literal|implicit|devptr|managed_devptr|no_create|gang_private|worker_private|vector_private|init_zero|device_resident|if_present|present|descriptor|reduction|attach|detach|no_device_descriptor|link|lookup_only; separator=','}, mlir::acc::MapFlags::none>" },
       { "name": "name", "type": "OptionalAttr<StrAttr>" },
       { "name": "elementSize", "type": "OptionalAttr<ConfinedAttr<I64Attr, [ IntNonNegative ]>>" },
       { "name": "exitLoc", "type": "OptionalAttr<LocationAttr>" }
@@ -907,6 +907,22 @@
       { "type": "AllTypesMatch<['var', 'accVar']>" }
     ],
     "assemblyFormat": "custom<Var>($var) `:` custom<VarPtrType>(type($var), $varType)\n    oilist(\n        `varPtrPtr` `(` $varPtrPtr `:` type($varPtrPtr) `)`\n      | `desc` `(` $desc `:` type($desc) `)`\n      | `bounds` `(` $bounds `)`\n      | `size` `(` $size `:` type($size) `)`\n      | `elementSize` `(` $elementSize `)`\n      | `name` `(` $name `)`\n      | `exitLoc` `(` custom<SourceLocation>($exitLoc) `)`\n    )\n    `descKind` `(` enum($descKind) `)`\n    `mapFlags` `(` enum($mapFlags) `)`\n    `->` type($accVar) attr-dict"
+  },
+  {
+    "name": "acc.mapped_value",
+    "summary": "Host copy of the value that a kernel environment maps for one of its data operands",
+    "description": "The `acc.mapped_value` operation gives the address of a host buffer that\n    holds the value of one data operand of the enclosing\n    `acc.kernel_environment`, as the data entry of that environment leaves it.\n    The runtime fills the buffer when the environment's data region begins,\n    before any kernel of the environment is launched, so host code in the\n    environment can pass parts of the value to a kernel instead of the kernel\n    reading them from device memory.\n\n    The value is the host value of the variable, in which the runtime replaced\n    the host address of the data it attached by the device address of that\n    data. For a descriptor, which holds the address of its data, the buffer\n    holds the host's descriptor with the device address of the data, whether or\n    not the descriptor itself has a device copy.\n\n    `var` must be the result of a data entry operation other than a\n    `deviceptr` one, defined outside the enclosing `acc.kernel_environment`,\n    and the size of its `varType` must be known at compile time. It is usually\n    a data operand of the environment. It may also be a clause of an enclosing\n    construct, such as an `acc.data`. The environment's data region then maps\n    that variable as well, with the flags that a kernel argument for it would\n    get, so that the variable is mapped when the value is taken. The buffer\n    holds one object of the type of `var`. The result has the type of `var` and\n    points to the buffer, which lives until the enclosing automatic allocation\n    scope ends.\n\n    For such a variable of an enclosing construct, `lookup_only` gives a\n    condition, defined outside the environment, under which the environment's\n    data region only looks the variable up: the runtime translates its address\n    and returns its value, with no attach and no reference counting, as the\n    `lookup_only` map flag says. Where the condition does not hold, the\n    variable is mapped with the flags of a kernel argument, as without the\n    operand. A construct whose clause has already mapped the variable passes\n    the condition that its clause acted.\n\n    The result is a view of `var`: the buffer holds the variable's value, so\n    what that value addresses is the variable's data. The operation reads\n    `var` and writes the buffer. The write stands for the environment's data\n    entry, which fills the buffer, and keeps loads from the buffer inside the\n    environment.\n\n    Example:\n\n    ```mlir\n    %desc = acc.present varPtr(%d : !llvm.ptr)\n        varType(!llvm.struct<(ptr, i64)>) -> !llvm.ptr\n    acc.kernel_environment dataOperands(%desc : !llvm.ptr) {\n      %buffer = acc.mapped_value %desc : !llvm.ptr\n      %value = llvm.load %buffer : !llvm.ptr -> !llvm.struct<(ptr, i64)>\n      %base = llvm.extractvalue %value[0] : !llvm.struct<(ptr, i64)>\n      %size = llvm.extractvalue %value[1] : !llvm.struct<(ptr, i64)>\n      gpu.launch_func @device_module::@kernel\n          blocks in (%c1, %c1, %c1) threads in (%c1, %c1, %c1)\n          args(%base : !llvm.ptr, %size : i64)\n    }\n    ```",
+    "operands": [
+      { "name": "var", "type": "OpenACC_PointerLikeType" },
+      { "name": "lookupOnly", "type": "Optional<I1>" }
+    ],
+    "results": [
+      { "name": "result", "type": "OpenACC_PointerLikeType" }
+    ],
+    "traits": [
+      { "type": "AllTypesMatch<['var', 'result']>" }
+    ],
+    "assemblyFormat": "$var (`lookup_only` `(` $lookupOnly^ `)`)? attr-dict `:` type($var)"
   },
   {
     "name": "acc.nocreate",
@@ -23675,6 +23691,9 @@
     ],
     "attributes": [
       { "name": "is_int_min_poison", "type": "I1Attr" }
+    ],
+    "traits": [
+      { "type": "SameOperandsAndResultType" }
     ]
   },
   {
@@ -62351,7 +62370,7 @@
     "name": "stablehlo.return",
     "summary": "This operation is a work in progress, so it is not yet included in\n    the StableHLO specification: https://github.com/openxla/stablehlo/issues/425.\n\n    Informally, this operation serves as a terminator for regions defined by\n    the StableHLO ops. Non-StableHLO ops, e.g. `func.func`, have their own\n    terminators, e.g. `func.return`.\n\n    Example:\n    ```mlir\n    %result = \"stablehlo.reduce\"(%input, %init_value) ({\n      ^bb0(%arg0: tensor<i32>, %arg1: tensor<i32>):\n        %0 = \"stablehlo.add\"(%arg0, %arg1) : (tensor<i32>, tensor<i32>) -> tensor<i32>\n        \"stablehlo.return\"(%0) : (tensor<i32>) -> ()\n    }) {\n      dimensions = array<i64: 1>\n    } : (tensor<1x6xi32>, tensor<i32>) -> tensor<1xi32>\n    ```",
     "operands": [
-      { "name": "results", "type": "Variadic<HLO_TensorOrPerAxisQuantizedTensorOrTokenOrBuffer>" }
+      { "name": "results", "type": "Variadic<HLO_TensorOrPerAxisQuantizedTensorOrTokenOrBufferOrFuture>" }
     ],
     "assemblyFormat": "$results attr-dict (`:` type($results)^)?"
   },
@@ -62801,10 +62820,10 @@
     "summary": "While operation",
     "description": "Produces the output from executing `body` function 0 or more times while the\n    `cond` function outputs `true`.\n\n    See:\n    https://github.com/openxla/stablehlo/blob/main/docs/spec.md#while\n\n    Example:\n    ```mlir\n    %results0, %results1 = stablehlo.while(%arg0 = %init_i, %arg1 = %init_sum) : tensor<i64>, tensor<i64>\n    cond {\n      %cond = stablehlo.compare LT, %arg0, %ten : (tensor<i64>, tensor<i64>) -> tensor<i1>\n      stablehlo.return %cond : tensor<i1>\n    } do {\n      %new_sum = stablehlo.add %arg1, %one : tensor<i64>\n      %new_i = stablehlo.add %arg0, %one : tensor<i64>\n      stablehlo.return %new_i, %new_sum : tensor<i64>, tensor<i64>\n    }\n    ```",
     "operands": [
-      { "name": "operand", "type": "Variadic<HLO_TensorOrPerAxisQuantizedTensorOrTokenOrBuffer>" }
+      { "name": "operand", "type": "Variadic<HLO_TensorOrPerAxisQuantizedTensorOrTokenOrBufferOrFuture>" }
     ],
     "results": [
-      { "name": "result", "type": "Variadic<HLO_TensorOrPerAxisQuantizedTensorOrTokenOrBuffer>" }
+      { "name": "result", "type": "Variadic<HLO_TensorOrPerAxisQuantizedTensorOrTokenOrBufferOrFuture>" }
     ],
     "regions": [
       { "name": "cond", "type": "SizedRegion<1>" },
@@ -143604,6 +143623,18 @@
     "hasCustomAssemblyFormat": true
   },
   {
+    "name": "xtile.extend_shape",
+    "summary": "Prepends leading batch dimensions inside LowerBatchPass.",
+    "description": "Internal bridge op created and eliminated solely inside `LowerBatchPass`\n    (must not escape the pass). Re-attaches leading batch dimensions\n    (`tensor<S...xT>` or scalar `T` -> `tensor<B...xS...xT>`) at `xtile.batch`,\n    `scf.for`, and `scf.if` yield boundaries.",
+    "operands": [
+      { "name": "input", "type": "AnyType" }
+    ],
+    "results": [
+      { "name": "result", "type": "AnyRankedTensor" }
+    ],
+    "assemblyFormat": "$input attr-dict `:` type($input) `to` type($result)"
+  },
+  {
     "name": "xtile.extract",
     "summary": "Extract a tile from a memref.",
     "description": "Reads the elements `source[offsets[d] + i_d * strides[d]]` for every\n    `i_d` in `[0, full_tile_shape[d])`.\n\n    Neither the offsets nor the indices they address are required to be in\n    bounds: tiling may produce offsets past the end of a dimension (e.g. for\n    tiles of a high-padded operand), and even an in-bounds offset may address\n    indices `offsets[d] + i_d * strides[d]` past the end. Lowerings must never\n    access memory outside the `source` buffer. Elements whose index lies\n    outside `[0, dim_size)` in any dimension are not read and have an\n    unspecified value in the result.",
@@ -143639,6 +143670,27 @@
       { "name": "window_steps", "type": "DefaultValuedAttr<DenseI64ArrayAttr, {}>" }
     ],
     "assemblyFormat": "$source `[` $offsets `:` type($offsets) `]` prop-dict attr-dict\n    `:` type($source) `->` type($result)"
+  },
+  {
+    "name": "xtile.generate_index_tensor",
+    "summary": "Represents a batch-varying index inside LowerBatchPass.",
+    "description": "Internal bridge op created and eliminated solely inside `LowerBatchPass`\n    (must not escape the pass). Represents a scalar `index` varying across\n    batch elements `(k0, ..., kN)` as\n    `base + sum_d(window_steps[d] * k_d) + tensor_offset[k0, ..., kN]`,\n    where `base` and `tensor_offset` are optional.",
+    "operands": [
+      { "name": "base", "type": "Optional<Index>" },
+      { "name": "tensor_offset", "type": "Optional<AnyRankedTensor>" }
+    ],
+    "results": [
+      { "name": "result", "type": "Index" }
+    ],
+    "attributes": [
+      { "name": "window_steps", "type": "DenseI64ArrayAttr" },
+      { "name": "padded_sizes", "type": "DenseI64ArrayAttr" },
+      { "name": "sizes", "type": "DenseI64ArrayAttr" }
+    ],
+    "traits": [
+      { "type": "AttrSizedOperandSegments" }
+    ],
+    "assemblyFormat": "(`base` `=` $base^)? (`offset` `=` $tensor_offset^ `:` type($tensor_offset))?\n    `steps` `=` $window_steps `padded_sizes` `=` $padded_sizes\n    `sizes` `=` $sizes attr-dict"
   },
   {
     "name": "xtile.insert",
@@ -143807,6 +143859,21 @@
       { "name": "result", "type": "AnyMemRef" }
     ],
     "assemblyFormat": "$source `[` $replica_id `]` (`offset` $offset^)? `:` type($source) `->` type($result) attr-dict"
+  },
+  {
+    "name": "xtile.shrink_shape",
+    "summary": "Drops leading batch dimensions inside LowerBatchPass.",
+    "description": "Internal bridge op created and eliminated solely inside `LowerBatchPass`\n    (must not escape the pass). Strips the leading batch dimensions from a\n    ranked tensor (`tensor<B...xS...xT> -> tensor<S...xT>` or scalar `T`) to\n    expose the value for a single implicit batch element.",
+    "operands": [
+      { "name": "input", "type": "AnyRankedTensor" }
+    ],
+    "results": [
+      { "name": "result", "type": "AnyType" }
+    ],
+    "attributes": [
+      { "name": "sizes", "type": "DenseI64ArrayAttr" }
+    ],
+    "assemblyFormat": "$input `sizes` `=` $sizes attr-dict `:` type($input) `to` type($result)"
   },
   {
     "name": "xtile.yield",
