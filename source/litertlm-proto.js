@@ -231,6 +231,167 @@ litert.lm.proto.TextContentConfig = class TextContentConfig {
 litert.lm.proto.TextContentConfig.prototype.start = "";
 litert.lm.proto.TextContentConfig.prototype.end = "";
 
+litert.lm.proto.VisionFrontendConfig = class VisionFrontendConfig {
+
+    get frontend() {
+        litert.lm.proto.VisionFrontendConfig.frontendSet = litert.lm.proto.VisionFrontendConfig.frontendSet || new Set(["pixtral", "radio"]);
+        return Object.keys(this).find((key) => litert.lm.proto.VisionFrontendConfig.frontendSet.has(key) && this[key] !== null);
+    }
+
+    static decode(reader, length) {
+        const message = new litert.lm.proto.VisionFrontendConfig();
+        const end = length === undefined ? reader.length : reader.position + length;
+        while (reader.position < end) {
+            const tag = reader.uint32();
+            switch (tag >>> 3) {
+                case 1:
+                    message.pixtral = litert.lm.proto.VisionFrontendConfig.PixtralImage.decode(reader, reader.uint32());
+                    break;
+                case 2:
+                    message.radio = litert.lm.proto.VisionFrontendConfig.RadioImage.decode(reader, reader.uint32());
+                    break;
+                default:
+                    reader.skipType(tag & 7);
+                    break;
+            }
+        }
+        return message;
+    }
+};
+
+litert.lm.proto.VisionFrontendConfig.PixtralImage = class PixtralImage {
+
+    constructor() {
+        this.buckets = [];
+    }
+
+    static decode(reader, length) {
+        const message = new litert.lm.proto.VisionFrontendConfig.PixtralImage();
+        const end = length === undefined ? reader.length : reader.position + length;
+        while (reader.position < end) {
+            const tag = reader.uint32();
+            switch (tag >>> 3) {
+                case 1:
+                    message.buckets.push(litert.lm.proto.VisionFrontendConfig.PixtralImage.Bucket.decode(reader, reader.uint32()));
+                    break;
+                case 2:
+                    message.pad_to_bucket = reader.bool();
+                    break;
+                case 3:
+                    message.longest_edge = reader.int32();
+                    break;
+                case 4:
+                    message.patch_size = reader.int32();
+                    break;
+                case 5:
+                    message.spatial_merge_size = reader.int32();
+                    break;
+                case 6:
+                    message.image_token_id = reader.int32();
+                    break;
+                case 7:
+                    message.image_break_token_id = reader.int32();
+                    break;
+                case 8:
+                    message.image_end_token_id = reader.int32();
+                    break;
+                default:
+                    reader.skipType(tag & 7);
+                    break;
+            }
+        }
+        return message;
+    }
+};
+
+litert.lm.proto.VisionFrontendConfig.PixtralImage.prototype.pad_to_bucket = false;
+litert.lm.proto.VisionFrontendConfig.PixtralImage.prototype.longest_edge = 0;
+litert.lm.proto.VisionFrontendConfig.PixtralImage.prototype.patch_size = 0;
+litert.lm.proto.VisionFrontendConfig.PixtralImage.prototype.spatial_merge_size = 0;
+litert.lm.proto.VisionFrontendConfig.PixtralImage.prototype.image_token_id = 0;
+litert.lm.proto.VisionFrontendConfig.PixtralImage.prototype.image_break_token_id = 0;
+litert.lm.proto.VisionFrontendConfig.PixtralImage.prototype.image_end_token_id = 0;
+
+litert.lm.proto.VisionFrontendConfig.PixtralImage.Bucket = class Bucket {
+
+    static decode(reader, length) {
+        const message = new litert.lm.proto.VisionFrontendConfig.PixtralImage.Bucket();
+        const end = length === undefined ? reader.length : reader.position + length;
+        while (reader.position < end) {
+            const tag = reader.uint32();
+            switch (tag >>> 3) {
+                case 1:
+                    message.height = reader.int32();
+                    break;
+                case 2:
+                    message.width = reader.int32();
+                    break;
+                default:
+                    reader.skipType(tag & 7);
+                    break;
+            }
+        }
+        return message;
+    }
+};
+
+litert.lm.proto.VisionFrontendConfig.PixtralImage.Bucket.prototype.height = 0;
+litert.lm.proto.VisionFrontendConfig.PixtralImage.Bucket.prototype.width = 0;
+
+litert.lm.proto.VisionFrontendConfig.RadioImage = class RadioImage {
+
+    static decode(reader, length) {
+        const message = new litert.lm.proto.VisionFrontendConfig.RadioImage();
+        const end = length === undefined ? reader.length : reader.position + length;
+        while (reader.position < end) {
+            const tag = reader.uint32();
+            switch (tag >>> 3) {
+                case 1:
+                    message.tile_size = reader.int32();
+                    break;
+                case 2:
+                    message.patch_size = reader.int32();
+                    break;
+                case 3:
+                    message.downsample_ratio = reader.double();
+                    break;
+                case 4:
+                    message.min_tiles = reader.int32();
+                    break;
+                case 5:
+                    message.max_tiles = reader.int32();
+                    break;
+                case 6:
+                    message.use_thumbnail = reader.bool();
+                    break;
+                case 7:
+                    message.start_token_id = reader.int32();
+                    break;
+                case 8:
+                    message.context_token_id = reader.int32();
+                    break;
+                case 9:
+                    message.end_token_id = reader.int32();
+                    break;
+                default:
+                    reader.skipType(tag & 7);
+                    break;
+            }
+        }
+        return message;
+    }
+};
+
+litert.lm.proto.VisionFrontendConfig.RadioImage.prototype.tile_size = 0;
+litert.lm.proto.VisionFrontendConfig.RadioImage.prototype.patch_size = 0;
+litert.lm.proto.VisionFrontendConfig.RadioImage.prototype.downsample_ratio = 0;
+litert.lm.proto.VisionFrontendConfig.RadioImage.prototype.min_tiles = 0;
+litert.lm.proto.VisionFrontendConfig.RadioImage.prototype.max_tiles = 0;
+litert.lm.proto.VisionFrontendConfig.RadioImage.prototype.use_thumbnail = false;
+litert.lm.proto.VisionFrontendConfig.RadioImage.prototype.start_token_id = 0;
+litert.lm.proto.VisionFrontendConfig.RadioImage.prototype.context_token_id = 0;
+litert.lm.proto.VisionFrontendConfig.RadioImage.prototype.end_token_id = 0;
+
 litert.lm.proto.LlmMetadata = class LlmMetadata {
 
     constructor() {
@@ -292,6 +453,9 @@ litert.lm.proto.LlmMetadata = class LlmMetadata {
                 case 16:
                     message.text_content_config = litert.lm.proto.TextContentConfig.decode(reader, reader.uint32());
                     break;
+                case 17:
+                    message.vision_frontend_config = litert.lm.proto.VisionFrontendConfig.decode(reader, reader.uint32());
+                    break;
                 default:
                     reader.skipType(tag & 7);
                     break;
@@ -315,6 +479,7 @@ litert.lm.proto.LlmMetadata.prototype.pad_token = null;
 litert.lm.proto.LlmMetadata.prototype.min_runtime_version = "";
 litert.lm.proto.LlmMetadata.prototype.tool_call_config = null;
 litert.lm.proto.LlmMetadata.prototype.text_content_config = null;
+litert.lm.proto.LlmMetadata.prototype.vision_frontend_config = null;
 
 litert.lm.proto.LlmMetadata.TfLiteModelType = {
     "TF_LITE_MODEL_TYPE_UNSPECIFIED": 0,
