@@ -1064,8 +1064,12 @@ gguf.QuantizationType = [
     /* 38 */ { name: 'iq4_nl_8_8', block_size: 32,  type_size: 2 + 16 }, // deprecated
     /* 39 */ { name: 'mxfp4',      block_size: 32,  type_size: 1 + 16 },
     /* 40 */ { name: 'nvfp4',      block_size: 64,  type_size: 4 + 32 },
-    /* 41 */ { name: 'q1_0',       block_size: 128, type_size: 2 + 16 }
+    /* 41 */ { name: 'q1_0',       block_size: 128, type_size: 2 + 16 },
+    /* 42 */ { name: 'q2_0',       block_size: 64,  type_size: 2 + 16 },
+    /* 43 */ { name: 'float8e4m3fn', block_size: 1,  type_size: 1 }
 ];
+
+gguf.QuantizationType[143] = { name: 'ptq1_0', block_size: 128, type_size: 2 + 24 + 2 };
 
 gguf.Context = class {
 
